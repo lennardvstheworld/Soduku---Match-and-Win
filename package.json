@@ -1,0 +1,5 @@
+{
+  "name": "expert-sudoku",
+  "private": true,
+  "dependencies": { "@vercel/blob": "^2.3.0" }
+}

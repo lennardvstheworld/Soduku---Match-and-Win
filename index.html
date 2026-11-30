@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f766e">
+<title>Expert Sudoku</title>
+<style>
+:root{--bg:#eef2f1;--panel:#fbfcfc;--ink:#14212b;--mut:#5d6e78;--line:#a9b7bd;--acc:#0f766e;--accbg:#d3ece9;--sel:#a7ddd6;--peer:#e2eceb;--same:#c4e3df;--err:#c2312d;--errbg:#fbdcda;--user:#0b5f8a;--ok:#16794a;--bs:min(calc(100vw - 28px),calc(100dvh - 330px),520px);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10181d;--panel:#18232a;--ink:#e6eef0;--mut:#8ea0a9;--line:#41535c;--acc:#35c2b3;--accbg:#173a38;--sel:#1f5b58;--peer:#1e2c33;--same:#26494b;--err:#ff6b66;--errbg:#4a2224;--user:#6cc1ee;--ok:#4cd08b}}
+:root[data-theme="dark"]{--bg:#10181d;--panel:#18232a;--ink:#e6eef0;--mut:#8ea0a9;--line:#41535c;--acc:#35c2b3;--accbg:#173a38;--sel:#1f5b58;--peer:#1e2c33;--same:#26494b;--err:#ff6b66;--errbg:#4a2224;--user:#6cc1ee;--ok:#4cd08b}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,"SF Pro Text","Avenir Next",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.scr{display:none;height:100%;flex-direction:column;align-items:center;padding:12px 14px;overflow-y:auto;-webkit-overflow-scrolling:touch;gap:12px}
+.scr.on{display:flex}
+.col{width:100%;max-width:520px;display:flex;flex-direction:column;gap:12px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 16px;min-height:48px;font-weight:600}
+.btn.pri{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.big{width:100%;max-width:340px;min-height:62px;font-size:20px;border-radius:16px;font-weight:700}
+#home{justify-content:center;text-align:center;gap:14px}
+#home h1{font-size:40px;margin:0;letter-spacing:-.03em;line-height:1}
+#home p{margin:0 0 10px;color:var(--mut)}
+.who{border:0;background:transparent;color:var(--acc);font-weight:600;padding:10px;min-height:44px}
+.hd{display:flex;align-items:center;gap:10px;width:100%;max-width:520px}
+.hd h2{margin:0;font-size:20px;flex:1}
+.pz{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;min-height:52px}
+.pz b{font-size:15px}.pz span{font-size:11px;color:var(--mut)}
+.pz.done{border-color:var(--ok)}.pz.done span{color:var(--ok);font-weight:700}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%}
+.srow{display:flex;justify-content:space-between;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums}
+.sum{color:var(--mut);margin:0}
+.tabs{display:flex;gap:6px}.tabs button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-weight:600}
+.tabs button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.srow span:first-child{min-width:46px}.srow .nm{flex:1;padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
+.srow.m{opacity:.55}.srow.you{border-color:var(--ok)}
+.sub{font-weight:700;margin:8px 0 0}
+#game{gap:8px;justify-content:flex-start}
+.top{width:var(--bs);display:flex;align-items:center;gap:8px}
+.top .btn{min-height:44px;padding:8px 12px}
+.pt{flex:1;min-width:0;line-height:1.2}.pt b{display:block}.pt span{font-size:12px;color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat{width:var(--bs);display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+.tm{font-size:24px;font-weight:700}
+.hearts{display:flex;gap:6px}.hearts i{width:16px;height:16px;border-radius:50%;background:var(--err)}.hearts i.x{background:transparent;border:2px solid var(--line)}
+.wrap{position:relative;width:var(--bs);height:var(--bs)}
+.board{container-type:inline-size;width:100%;height:100%;display:grid;grid-template:repeat(9,1fr)/repeat(9,1fr);border:3px solid var(--ink);background:var(--panel);border-radius:4px}
+.c{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent;padding:0;font-size:5.6cqw;font-weight:500;color:var(--user);display:flex;align-items:center;justify-content:center;border-radius:0;min-width:0}
+.c:nth-child(9n+3),.c:nth-child(9n+6){border-right:2.5px solid var(--ink)}
+.c:nth-child(9n){border-right:0}
+.c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:2.5px solid var(--ink)}
+.c:nth-child(n+73){border-bottom:0}
+.c.g{color:var(--ink);font-weight:700}
+.c.p{background:var(--peer)}.c.s2{background:var(--same)}.c.sel{background:var(--sel)}
+.c.e{color:var(--err);background:var(--errbg);font-weight:700}
+.nt{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:100%;height:100%;font-size:2.1cqw;color:var(--mut);font-weight:600;line-height:1}
+.nt i{font-style:normal;display:flex;align-items:center;justify-content:center}
+.cover{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;border:3px solid var(--ink);border-radius:4px}
+.cover b{font-size:24px}
+#game.paused .cover{display:flex}
+#game.paused .board,#game.paused .tools,#game.paused .pad{visibility:hidden}
+.tools{width:var(--bs);display:flex;gap:8px}
+.tools button{flex:1;border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:46px;font-weight:600}
+.tools button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.pad{width:var(--bs);display:grid;grid-template-columns:repeat(9,1fr);gap:5px}
+.pad button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:60px;padding:6px 0 3px;font-size:24px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.pad button small{font-size:10px;color:var(--mut);font-weight:500}
+.pad button:disabled{opacity:.3}
+.mask{position:fixed;inset:0;background:rgba(10,20,25,.6);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+.mask.on{display:flex}
+.modal{background:var(--panel);border-radius:16px;padding:22px;max-width:340px;width:100%;text-align:center;border:1px solid var(--line);max-height:90dvh;overflow-y:auto}
+.modal h2{margin:0 0 6px;font-size:24px}.modal p{margin:0 0 14px;color:var(--mut)}
+.modal .bigt{font-size:42px;font-weight:700;font-variant-numeric:tabular-nums;margin:0 0 4px}
+.modal input{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-bottom:10px;-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.row .btn{flex:1}
+.pl{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+#load{position:fixed;inset:0;background:var(--bg);z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}
+#load .bar{width:240px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#load .bar i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+</head>
+<body>
+<div id="load"><b style="font-size:18px">Building 100 puzzles…</b><div class="bar"><i id="bar"></i></div><span style="color:var(--mut);font-size:13px">Each one is checked for a single solution.</span></div>
+
+<section class="scr" id="home">
+<h1>Expert Sudoku</h1><p>100 fixed puzzles. 3 mistakes allowed.</p>
+<button class="btn pri big" id="goPlay">Play</button>
+<button class="btn big" id="goScores">High scores</button>
+<button class="who" id="who"></button>
+</section>
+
+<section class="scr" id="pick">
+<div class="hd"><button class="btn" id="pickBack">‹ Back</button><h2>Choose a puzzle</h2></div>
+<div class="col"><button class="btn pri" id="rand">Play random puzzle</button><div class="grid5" id="plist"></div></div>
+</section>
+
+<section class="scr" id="scores">
+<div class="hd"><button class="btn" id="scBack">‹ Back</button><h2>High scores</h2></div>
+<div class="col"><div class="tabs"><button id="tabR">Records</button><button id="tabM">My times</button></div>
+<p class="sum" id="ssum"></p><div class="col" id="slist" style="gap:6px"></div></div>
+</section>
+
+<section class="scr" id="game">
+<div class="top"><button class="btn" id="back">‹ Menu</button><div class="pt"><b id="ptitle">Puzzle</b><span id="pmeta"></span></div><button class="btn pri" id="pause">Pause</button></div>
+<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="tm" id="tm">00:00</div></div>
+<div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
+<div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button></div>
+<div class="pad" id="pad"></div>
+</section>
+
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const API="/api/records"; // shared records live behind this Vercel function
+/* ---------- seeded PRNG + solver ---------- */
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(a,r){for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const pc=m=>{let n=0;while(m){m&=m-1;n++}return n};
+const UNITS=[],PEERS=[];
+for(let r=0;r<9;r++)UNITS.push([...Array(9)].map((_,c)=>r*9+c));
+for(let c=0;c<9;c++)UNITS.push([...Array(9)].map((_,r)=>r*9+c));
+for(let b=0;b<9;b++)UNITS.push([...Array(9)].map((_,k)=>((b/3|0)*3+(k/3|0))*9+(b%3)*3+k%3));
+for(let i=0;i<81;i++){const r=i/9|0,c=i%9,b=(r/3|0)*3+(c/3|0);PEERS.push([...new Set([...UNITS[r],...UNITS[9+c],...UNITS[18+b]])].filter(x=>x!==i))}
+function solve(g,limit,rng,keep){
+ let bi=-1,bm=0,bc=10;
+ for(let i=0;i<81;i++)if(!g[i]){let u=0;for(const p of PEERS[i])if(g[p])u|=1<<g[p];const m=~u&0x3FE,c=pc(m);if(c<bc){bc=c;bi=i;bm=m;if(c<2)break}}
+ if(bi<0)return 1;if(!bc)return 0;
+ const ds=[];for(let d=1;d<10;d++)if(bm>>d&1)ds.push(d);
+ if(rng)shuffle(ds,rng);
+ let n=0;
+ for(const d of ds){g[bi]=d;n+=solve(g,limit-n,rng,keep);if(n>=limit){if(!keep)g[bi]=0;return n}}
+ g[bi]=0;return n;
+}
+function makePuzzle(rng){
+ const sol=new Int8Array(81);solve(sol,1,rng,true);
+ const p=sol.slice();
+ for(const i of shuffle([...Array(81).keys()],rng)){const v=p[i];p[i]=0;if(solve(p.slice(),2,null,false)!==1)p[i]=v}
+ return{sol,p};
+}
+/* human-style logic grader: singles + pointing/claiming, naked/hidden pairs, X-Wing */
+function grade(p){
+ const g=Int8Array.from(p),C=new Int16Array(81),used=new Set();
+ for(let i=0;i<81;i++)if(!g[i]){let u=0;for(const q of PEERS[i])if(g[q])u|=1<<g[q];C[i]=~u&0x3FE}
+ const put=(i,d)=>{g[i]=d;C[i]=0;for(const q of PEERS[i])C[q]&=~(1<<d)};
+ const el=(i,m)=>{if(C[i]&m){C[i]&=~m;return 1}return 0};
+ const tech=(n,f)=>{if(f)used.add(n);return f};
+ const pointing=()=>{let f=0;
+  for(let b=0;b<9;b++)for(let d=1;d<10;d++){const cs=UNITS[18+b].filter(i=>C[i]>>d&1);if(cs.length<2)continue;
+   if(cs.every(i=>(i/9|0)===(cs[0]/9|0)))for(const i of UNITS[cs[0]/9|0])if(!cs.includes(i)&&(((i/9|0)/3|0)*3+(i%9/3|0))!==b)f|=el(i,1<<d);
+   if(cs.every(i=>i%9===cs[0]%9))for(const i of UNITS[9+cs[0]%9])if(!cs.includes(i)&&(((i/9|0)/3|0)*3+(i%9/3|0))!==b)f|=el(i,1<<d)}
+  for(let l=0;l<18;l++)for(let d=1;d<10;d++){const cs=UNITS[l].filter(i=>C[i]>>d&1);if(cs.length<2)continue;
+   const bx=i=>((i/9|0)/3|0)*3+(i%9/3|0);if(cs.every(i=>bx(i)===bx(cs[0])))for(const i of UNITS[18+bx(cs[0])])if(!cs.includes(i))f|=el(i,1<<d)}
+  return tech("Pointing/claiming",f)};
+ const nakedPair=()=>{let f=0;for(const U of UNITS)for(let a=0;a<9;a++)for(let b=a+1;b<9;b++){const i=U[a],j=U[b];
+  if(C[i]&&C[i]===C[j]&&pc(C[i])===2)for(const k of U)if(k!==i&&k!==j)f|=el(k,C[i])}
+  return tech("Naked pairs",f)};
+ const hiddenPair=()=>{let f=0;for(const U of UNITS)for(let a=1;a<10;a++)for(let b=a+1;b<10;b++){
+  const A=U.filter(i=>C[i]>>a&1),B=U.filter(i=>C[i]>>b&1);
+  if(A.length===2&&B.length===2&&A[0]===B[0]&&A[1]===B[1]){const m=(1<<a)|(1<<b);for(const i of A)f|=el(i,C[i]&~m)}}
+  return tech("Hidden pairs",f)};
+ const xwing=()=>{let f=0;for(const fam of[0,9])for(let d=1;d<10;d++){const L=[];
+  for(let l=0;l<9;l++){const pos=[0,1,2,3,4,5,6,7,8].filter(k=>C[UNITS[fam+l][k]]>>d&1);if(pos.length===2)L.push([l,pos])}
+  for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++)if(L[a][1][0]===L[b][1][0]&&L[a][1][1]===L[b][1][1])
+   for(const k of L[a][1])for(let l2=0;l2<9;l2++)if(l2!==L[a][0]&&l2!==L[b][0])f|=el(UNITS[(fam?0:9)+k][l2],1<<d)}
+  return tech("X-Wing",f)};
+ for(let guard=0;guard<600;guard++){
+  let left=0,prog=0;
+  for(let i=0;i<81;i++)if(!g[i]&&pc(C[i])===1){put(i,31-Math.clz32(C[i]));prog=1}
+  if(!prog)for(const U of UNITS)for(let d=1;d<10;d++){let c=0,w=-1;for(const i of U)if(!g[i]&&C[i]>>d&1){c++;w=i}if(c===1){put(w,d);prog=1}}
+  for(let i=0;i<81;i++)if(!g[i])left++;
+  if(!left)return{ok:true,used};
+  if(prog)continue;
+  if(pointing()||nakedPair()||hiddenPair()||xwing())continue;
+  return{ok:false,used};
+ }
+ return{ok:false,used};
+}
+function build(n){
+ const rng=mulberry(20260+n*7919);let fb=null,last=null;
+ for(let t=0;t<10;t++){
+  const{sol,p}=makePuzzle(rng),r=grade(p);
+  const rec={n,p,sol,clues:p.filter(Boolean).length,tech:r.ok?[...r.used]:[...r.used,"Forcing chains"]};
+  last=rec;
+  if(r.ok&&r.used.size)return rec;   // not solvable by singles alone, but fully logical
+  if(!r.ok&&!fb)fb=rec;              // needs a guess or forcing chain: still expert
+ }
+ return fb||last;
+}
+/* ---------- players & saved times (stored on this device) ---------- */
+let DB={users:[],cur:""};
+try{const d=JSON.parse(localStorage.getItem("expertSudokuV2")||"{}");if(Array.isArray(d.users))DB={users:d.users,cur:d.cur||""}}catch(e){}
+const save=()=>{try{localStorage.setItem("expertSudokuV2",JSON.stringify(DB))}catch(e){}};
+const me=()=>DB.users.find(u=>u.name===DB.cur);
+const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+function setUser(raw){
+ const name=raw.trim().replace(/\s+/g," ").slice(0,16);if(!name)return false;
+ let u=DB.users.find(x=>x.name.toLowerCase()===name.toLowerCase());
+ if(!u){let best={};if(!DB.users.length){try{best=JSON.parse(localStorage.getItem("expertSudokuBest")||"{}")||{}}catch(e){}}u={name,best};DB.users.push(u)}
+ DB.cur=u.name;save();closeModal();renderHome();return true;
+}
+function modal(h){$("#modal").innerHTML=h;$("#mask").classList.add("on")}
+function closeModal(){$("#mask").classList.remove("on")}
+function nameModal(force){
+ const has=DB.users.length>0;
+ modal('<h2>'+(has?"Who’s playing?":"Choose a player name")+'</h2><p>Your times are saved under this name on this device.</p><input id="nm" maxlength="16" autocomplete="off" autocapitalize="words" placeholder="Your name" aria-label="Player name"><div class="row"><button class="btn pri" id="ns">Save name</button>'+(force&&!DB.cur?"":'<button class="btn" id="nc">Cancel</button>')+'</div><div class="pl" id="pl"></div>');
+ $("#ns").onclick=()=>{if(!setUser($("#nm").value))$("#nm").focus()};
+ $("#nm").onkeydown=e=>{if(e.key==="Enter")$("#ns").click()};
+ if($("#nc"))$("#nc").onclick=closeModal;
+ DB.users.forEach(u=>{const b=document.createElement("button");b.className="btn";b.textContent="Play as "+u.name;b.onclick=()=>setUser(u.name);$("#pl").appendChild(b)});
+}
+function renderHome(){$("#who").textContent=DB.cur?"Playing as "+DB.cur+" · change":"Choose a player name"}
+function show(n){
+ document.querySelectorAll(".scr").forEach(s=>s.classList.toggle("on",s.id===n));
+ if(n==="pick")buildPick();if(n==="scores"){tab="R";buildScores()}if(n==="home")renderHome();
+}
+function needUser(){if(me())return false;nameModal(true);return true}
+function buildPick(){
+ const L=$("#plist"),B=me()?me().best:{};L.innerHTML="";
+ PUZ.forEach((P,i)=>{const t=B[P.n],b=document.createElement("button");b.className="pz"+(t!==undefined?" done":"");b.innerHTML="<b>#"+P.n+"</b><span>"+(t!==undefined?fmt(t):"Unsolved")+"</span>";b.onclick=()=>newGame(i);L.appendChild(b)});
+}
+function row(a,b){const r=document.createElement("div");r.className="srow";const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x,t);return r}
+function rrow(n,rec){const r=document.createElement("div");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name:"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
+let tab="R",tok=0;
+async function buildScores(){
+ $("#tabR").classList.toggle("on",tab==="R");$("#tabM").classList.toggle("on",tab==="M");
+ const L=$("#slist"),T=$("#ssum");L.innerHTML="";const my=++tok;
+ if(tab==="M"){
+  const u=me(),B=u?u.best:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
+  T.textContent=ks.length?u.name+": solved "+ks.length+" of 100. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
+  ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]))));return;
+ }
+ T.textContent="Loading records…";
+ try{
+  const d=await(await fetch(API,{cache:"no-store"})).json();if(my!==tok)return;if(d.error)throw 0;
+  const R={};Object.entries(d||{}).forEach(([k,v])=>{if(v&&typeof v.time==="number"&&typeof v.name==="string")R[+k]=v});
+  const n=Object.keys(R).length;
+  T.textContent=n?"Fastest time on each puzzle. "+n+" of 100 have a record.":"No records yet. Be the first.";
+  for(let k=1;k<=100;k++)L.appendChild(rrow(k,R[k]));
+ }catch(e){if(my===tok)T.textContent="Couldn’t load records. Check your connection and reopen this screen."}
+}
+async function submitRecord(n,t,name){
+ try{
+  const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({n,name,time:t})});
+  const j=await r.json();
+  return r.ok?j:{err:1};
+ }catch(e){return{err:1}}
+}
+/* ---------- game ---------- */
+const PUZ=[];let S=null;const cells=[],board=$("#board"),padEl=$("#pad");
+for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render()}};board.appendChild(b);cells.push(b)}
+for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
+function newGame(idx){
+ if(needUser())return;
+ const P=PUZ[idx];
+ S={idx,P,v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,mist:0,t:0,paused:false,over:false};
+ closeModal();$("#game").classList.remove("paused");show("game");
+ $("#ptitle").textContent="Puzzle #"+P.n;$("#pmeta").textContent=P.clues+" clues · "+P.tech.slice(0,2).join(", ");
+ render();
+}
+function render(){
+ if(!S)return;
+ const sv=S.sel>=0?S.v[S.sel]:0;
+ for(let i=0;i<81;i++){
+  const el=cells[i],v=S.v[i];let cl="c";
+  if(S.g[i])cl+=" g";
+  if(S.sel>=0){if(i===S.sel)cl+=" sel";else if(PEERS[S.sel].includes(i))cl+=" p";if(sv&&v===sv&&i!==S.sel)cl+=" s2"}
+  if(S.err[i])cl+=" e";
+  el.className=cl;
+  if(v)el.textContent=v;
+  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++)h+="<i>"+(S.nt[i]>>d&1?d:"")+"</i>";el.innerHTML=h+"</div>"}
+  else el.textContent="";
+ }
+ const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
+ [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
+ $("#hearts").innerHTML=[0,1,2].map(k=>'<i class="'+(k<3-S.mist?"":"x")+'"></i>').join("");
+ $("#tm").textContent=fmt(S.t);
+ $("#notes").textContent="Notes: "+(S.notes?"on":"off");$("#notes").classList.toggle("on",S.notes);
+ $("#pause").textContent=S.paused?"Resume":"Pause";
+}
+function input(d){
+ if(!S||S.paused||S.over||S.sel<0)return;
+ const i=S.sel;if(S.g[i])return;
+ if(S.notes){if(S.v[i])return;S.nt[i]^=1<<d;render();return}
+ if(S.v[i]&&!S.err[i])return;
+ S.v[i]=d;S.nt[i]=0;
+ if(d===S.P.sol[i]){
+  S.err[i]=0;for(const q of PEERS[i])S.nt[q]&=~(1<<d);
+  render();if(S.v.every((x,k)=>x===S.P.sol[k]))win();
+ }else{S.err[i]=1;S.mist++;render();if(S.mist>=3)lose()}
+}
+function erase(){
+ if(!S||S.paused||S.over||S.sel<0)return;const i=S.sel;
+ if(S.g[i]||(S.v[i]&&!S.err[i]))return;
+ S.v[i]=0;S.err[i]=0;S.nt[i]=0;render();
+}
+function lose(){
+ S.over=true;
+ modal('<h2>Game over</h2><p>You used all 3 mistakes on puzzle #'+S.P.n+'.</p><div class="row"><button class="btn pri" id="m1">Retry</button><button class="btn" id="m2">Other puzzle</button></div>');
+ $("#m1").onclick=()=>newGame(S.idx);$("#m2").onclick=()=>{closeModal();show("pick")};
+}
+function win(){
+ S.over=true;const u=me(),n=S.P.n,prev=u.best[n],rec=prev===undefined||S.t<prev;
+ if(rec){u.best[n]=S.t;save()}
+ modal('<h2>Puzzle solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>'+(rec?(prev===undefined?"First time solving #"+n+".":"New best, down from "+fmt(prev)+"."):"Your best is "+fmt(prev)+".")+' Mistakes: '+S.mist+'.</p><p id="wr"></p><div class="row"><button class="btn pri" id="m1">Next puzzle</button><button class="btn" id="m2">Menu</button></div>');
+ submitRecord(n,S.t,u.name).then(r=>{const el=$("#wr");if(!el||!r)return;el.textContent=r.err?"Couldn’t reach the shared leaderboard.":r.won?"New record for #"+n+"!":"Record for #"+n+": "+fmt(r.rec.time)+" by "+r.rec.name+"."});
+ $("#m1").onclick=()=>newGame(S.idx%100===99?0:S.idx+1);$("#m2").onclick=()=>{closeModal();show("pick")};
+}
+function setPause(p){
+ if(!S||S.over||!$("#game").classList.contains("on"))return;
+ S.paused=p;$("#game").classList.toggle("paused",p);render();
+}
+setInterval(()=>{if(S&&!S.paused&&!S.over&&$("#game").classList.contains("on")){S.t++;$("#tm").textContent=fmt(S.t)}},1000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)setPause(true)});
+addEventListener("pagehide",()=>setPause(true));
+$("#pause").onclick=()=>setPause(!S.paused);
+$("#resume").onclick=()=>setPause(false);
+$("#erase").onclick=erase;
+$("#notes").onclick=()=>{if(S){S.notes=!S.notes;render()}};
+$("#back").onclick=()=>{
+ if(!S||S.over){show("pick");return}
+ setPause(true);
+ modal('<h2>Leave this puzzle?</h2><p>Your progress on #'+S.P.n+' will be lost.</p><div class="row"><button class="btn pri" id="m1">Keep playing</button><button class="btn" id="m2">Leave</button></div>');
+ $("#m1").onclick=()=>{closeModal();setPause(false)};$("#m2").onclick=()=>{closeModal();S=null;show("pick")};
+};
+$("#goPlay").onclick=()=>{if(!needUser())show("pick")};
+$("#goScores").onclick=()=>{if(!needUser())show("scores")};
+$("#tabR").onclick=()=>{tab="R";buildScores()};$("#tabM").onclick=()=>{tab="M";buildScores()};
+$("#who").onclick=()=>nameModal(false);
+$("#pickBack").onclick=$("#scBack").onclick=()=>show("home");
+$("#rand").onclick=()=>{let k;do{k=Math.floor(Math.random()*100)}while(S&&k===S.idx);newGame(k)};
+document.addEventListener("keydown",e=>{
+ if(!S||!$("#game").classList.contains("on")||$("#mask").classList.contains("on")||e.ctrlKey||e.metaKey||e.altKey)return;
+ const k=e.key;
+ if(/^[1-9]$/.test(k)){input(+k);e.preventDefault()}
+ else if(k==="Backspace"||k==="Delete"||k==="0"){erase();e.preventDefault()}
+ else if(k==="n"||k==="N")$("#notes").click();
+ else if(k==="p"||k==="P")setPause(!S.paused);
+ else if(k.startsWith("Arrow")&&!S.paused){
+  let s=S.sel<0?40:S.sel,r=s/9|0,c=s%9;
+  if(k==="ArrowUp")r=(r+8)%9;if(k==="ArrowDown")r=(r+1)%9;if(k==="ArrowLeft")c=(c+8)%9;if(k==="ArrowRight")c=(c+1)%9;
+  S.sel=r*9+c;render();e.preventDefault();
+ }
+});
+/* ---------- build the fixed library, then open the home screen ---------- */
+function ready(){$("#load").style.display="none";show("home");if(!DB.cur)nameModal(true)}
+(function gen(i){
+ if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib1")||"null");
+  if(Array.isArray(c)&&c.length===100){c.forEach(x=>PUZ.push({n:x.n,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
+ if(i>=100){try{localStorage.setItem("expertSudokuLib1",JSON.stringify(PUZ.map(x=>({n:x.n,clues:x.clues,tech:x.tech,p:[...x.p],sol:[...x.sol]}))))}catch(e){}ready();return}
+ PUZ.push(build(i+1));$("#bar").style.width=(i+1)+"%";setTimeout(()=>gen(i+1),0);
+})(0);
+</script>
+</body>
+</html>
