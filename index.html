@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff">
 <title>SUDOKU 100</title>
 <style>
-:root{--bg:#eef2f1;--panel:#fbfcfc;--ink:#14212b;--mut:#5d6e78;--line:#a9b7bd;--acc:#0f766e;--accbg:#d3ece9;--sel:#a7ddd6;--peer:#e2eceb;--same:#c4e3df;--err:#c2312d;--errbg:#fbdcda;--user:#0b5f8a;--ok:#16794a;--bs:min(calc(100vw - 28px),calc(100dvh - 330px),520px);
-box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10181d;--panel:#18232a;--ink:#e6eef0;--mut:#8ea0a9;--line:#41535c;--acc:#35c2b3;--accbg:#173a38;--sel:#1f5b58;--peer:#1e2c33;--same:#26494b;--err:#ff6b66;--errbg:#4a2224;--user:#6cc1ee;--ok:#4cd08b}}
-:root[data-theme="dark"]{--bg:#10181d;--panel:#18232a;--ink:#e6eef0;--mut:#8ea0a9;--line:#41535c;--acc:#35c2b3;--accbg:#173a38;--sel:#1f5b58;--peer:#1e2c33;--same:#26494b;--err:#ff6b66;--errbg:#4a2224;--user:#6cc1ee;--ok:#4cd08b}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bs:min(calc(100vw - 28px),calc(100dvh - 330px),520px)}
+:root,:root[data-bg="white"]{--bg:#fff;--panel:#fff;--ink:#111;--mut:#6b6560;--line:#d4cdc7;--acc:#ffb38a;--onacc:#111;--accbg:#ffe3d3;--err:#c2312d;--errbg:#fbdcda;--user:#c2562a;--ok:#1d7a46;--hsel:#ff9b66;--hsame:#ffcfae;--hpeer:#fff0e6}
+:root[data-bg="peach"]{--bg:#ffe9db;--panel:#fff4ec;--ink:#111;--mut:#6b5a50;--line:#e2c4b0;--acc:#ff9b66;--onacc:#111;--accbg:#ffd9c2;--err:#c2312d;--errbg:#fbdcda;--user:#b4481c;--ok:#1d7a46;--hsel:#ff9b66;--hsame:#ffc9a3;--hpeer:#ffe6d6}
+:root[data-bg="black"]{--bg:#0d0d0d;--panel:#171717;--ink:#f5f5f5;--mut:#a39d98;--line:#3d3835;--acc:#ffb38a;--onacc:#111;--accbg:#3a2a20;--err:#ff6b66;--errbg:#4a2224;--user:#ffb38a;--ok:#4cd08b;--hsel:#9c5a32;--hsame:#5c3820;--hpeer:#2a211c}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,"SF Pro Text","Avenir Next",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -20,7 +20,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .scr.on{display:flex}
 .col{width:100%;max-width:520px;display:flex;flex-direction:column;gap:12px}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 16px;min-height:48px;font-weight:600}
-.btn.pri{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.btn.pri{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .big{width:100%;max-width:340px;min-height:62px;font-size:20px;border-radius:16px;font-weight:700}
 #home{justify-content:center;text-align:center;gap:14px}
 #home h1{font-size:40px;margin:0;letter-spacing:-.03em;line-height:1}
@@ -35,7 +35,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .srow{display:flex;justify-content:space-between;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums}
 .sum{color:var(--mut);margin:0}
 .tabs{display:flex;gap:6px}.tabs button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-weight:600}
-.tabs button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.tabs button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .srow span:first-child{min-width:46px}.srow .nm{flex:1;padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
 .srow.m{opacity:.55}.srow.you{border-color:var(--ok)}
 .sub{font-weight:700;margin:8px 0 0}
@@ -64,7 +64,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #game.paused .board,#game.paused .tools,#game.paused .pad{visibility:hidden}
 .tools{width:var(--bs);display:flex;gap:8px}
 .tools button{flex:1;border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:46px;font-weight:600}
-.tools button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.tools button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .pad{width:var(--bs);display:grid;grid-template-columns:repeat(9,1fr);gap:5px}
 .pad button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:60px;padding:6px 0 3px;font-size:24px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
 .pad button small{font-size:10px;color:var(--mut);font-weight:500}
@@ -81,19 +81,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #load{position:fixed;inset:0;background:var(--bg);z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}
 #load .bar{width:240px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 #load .bar i{display:block;height:100%;width:0;background:var(--acc)}
-:root[data-bg="white"]{--bg:#ffffff;--panel:#ffffff;--ink:#14212b;--mut:#5d6e78;--line:#c3ccd1;--acc:#0f766e;--accbg:#d3ece9;--sel:#bfe6e1;--peer:#eef3f2;--same:#d6ece9;--err:#c2312d;--errbg:#fbdcda;--user:#0b5f8a;--ok:#16794a}
-:root[data-bg="night"]{--bg:#10181d;--panel:#18232a;--ink:#e6eef0;--mut:#8ea0a9;--line:#41535c;--acc:#35c2b3;--accbg:#173a38;--sel:#1f5b58;--peer:#1e2c33;--same:#26494b;--err:#ff6b66;--errbg:#4a2224;--user:#6cc1ee;--ok:#4cd08b}
 .sw{display:flex;gap:2px}.sw button{width:40px;height:40px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center}
 .sw i{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:block}
 .sw button.on i{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
-:root{--hsel:#8fe0d6;--hsame:#ffd35a;--hpeer:#d9e8e6}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--hsel:#1f8a80;--hsame:#5a4608;--hpeer:#243840}}
-:root[data-theme="dark"],:root[data-bg="night"]{--hsel:#1f8a80;--hsame:#5a4608;--hpeer:#243840}
-:root[data-bg="white"]{--hsel:#8fe0d6;--hsame:#ffd35a;--hpeer:#d9e8e6}
 .c.p{background:var(--hpeer)}
 .c.s2{background:var(--hsame);color:var(--ink);font-weight:700}
-.c.sel{background:var(--hsel);box-shadow:inset 0 0 0 3px var(--acc)}
+.c.sel{background:var(--hsel);box-shadow:inset 0 0 0 3px var(--ink)}
 .c.e{background:var(--errbg);color:var(--err);font-weight:700}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:35;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 </style>
 </head>
@@ -120,12 +116,13 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 
 <section class="scr" id="game">
 <div class="top"><button class="btn" id="back">‹ Menu</button><div class="pt"><b id="ptitle">Puzzle</b><span id="pmeta"></span></div><button class="btn pri" id="pause">Pause</button></div>
-<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw" role="group" aria-label="Background colour"><button data-bg="default" aria-label="Default background"><i style="background:#eef2f1"></i></button><button data-bg="white" aria-label="White background"><i style="background:#ffffff"></i></button><button data-bg="night" aria-label="Night background"><i style="background:#10181d"></i></button></div><div class="tm" id="tm">00:00</div></div>
+<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw" role="group" aria-label="Background colour"><button data-bg="white" aria-label="White background"><i style="background:#ffffff"></i></button><button data-bg="peach" aria-label="Peach background"><i style="background:#ffb38a"></i></button><button data-bg="black" aria-label="Black background"><i style="background:#0d0d0d"></i></button></div><div class="tm" id="tm">00:00</div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
-<div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button></div>
+<div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
 <div class="pad" id="pad"></div>
 </section>
 
+<div class="toast" id="toast" role="status"></div>
 <div class="mask" id="mask"><div class="modal" id="modal"></div></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -313,7 +310,10 @@ function render(){
 function input(d){
  if(!S||S.paused||S.over||S.sel<0)return;
  const i=S.sel;if(S.g[i])return;
- if(S.notes){if(S.v[i])return;S.nt[i]^=1<<d;render();return}
+ if(S.notes){
+  if(S.v[i])return;
+  if(!(S.nt[i]>>d&1)&&PEERS[i].some(q=>S.v[q]===d&&!S.err[q])){toast(d+" is already in this row, column or box");return}
+  S.nt[i]^=1<<d;render();return}
  if(S.v[i]&&!S.err[i])return;
  S.v[i]=d;S.nt[i]=0;
  if(d===S.P.sol[i]){
@@ -321,6 +321,8 @@ function input(d){
   render();if(S.v.every((x,k)=>x===S.P.sol[k]))win();
  }else{S.err[i]=1;S.mist++;render();if(S.mist>=3)lose()}
 }
+let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1700)}
+function eraseAll(){if(!S||S.paused||S.over)return;S.nt.fill(0);render()}
 function erase(){
  if(!S||S.paused||S.over||S.sel<0)return;const i=S.sel;
  if(S.g[i]||(S.v[i]&&!S.err[i]))return;
@@ -347,7 +349,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)setPause(tr
 addEventListener("pagehide",()=>setPause(true));
 $("#pause").onclick=()=>setPause(!S.paused);
 $("#resume").onclick=()=>setPause(false);
-$("#erase").onclick=erase;
+$("#erase").onclick=erase;$("#eraseAll").onclick=eraseAll;
 $("#notes").onclick=()=>{if(S){S.notes=!S.notes;render()}};
 $("#back").onclick=()=>{
  if(!S||S.over){show("pick");return}
@@ -376,13 +378,14 @@ document.addEventListener("keydown",e=>{
 });
 /* ---------- background colour (saved on this device) ---------- */
 function setBg(v){
- if(v==="default")document.documentElement.removeAttribute("data-bg");else document.documentElement.setAttribute("data-bg",v);
+ document.documentElement.setAttribute("data-bg",v);
  document.querySelectorAll(".sw button").forEach(b=>b.classList.toggle("on",b.dataset.bg===v));
  try{localStorage.setItem("expertSudokuBg",v)}catch(e){}
 }
 document.querySelectorAll(".sw button").forEach(b=>b.onclick=()=>setBg(b.dataset.bg));
-let savedBg="default";try{savedBg=localStorage.getItem("expertSudokuBg")||"default"}catch(e){}
-setBg(["default","white","night"].includes(savedBg)?savedBg:"default");
+let savedBg="white";try{savedBg=localStorage.getItem("expertSudokuBg")||"white"}catch(e){}
+savedBg=({default:"white",night:"black"})[savedBg]||savedBg;
+setBg(["white","peach","black"].includes(savedBg)?savedBg:"white");
 /* ---------- build the fixed library, then open the home screen ---------- */
 function ready(){$("#load").style.display="none";show("home");if(!DB.cur)nameModal(true)}
 (function gen(i){
