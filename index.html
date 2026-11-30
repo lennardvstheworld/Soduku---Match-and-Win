@@ -81,6 +81,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #load{position:fixed;inset:0;background:var(--bg);z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}
 #load .bar{width:240px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 #load .bar i{display:block;height:100%;width:0;background:var(--acc)}
+:root[data-bg="white"]{--bg:#ffffff;--panel:#ffffff;--ink:#14212b;--mut:#5d6e78;--line:#c3ccd1;--acc:#0f766e;--accbg:#d3ece9;--sel:#bfe6e1;--peer:#eef3f2;--same:#d6ece9;--err:#c2312d;--errbg:#fbdcda;--user:#0b5f8a;--ok:#16794a}
+:root[data-bg="night"]{--bg:#10181d;--panel:#18232a;--ink:#e6eef0;--mut:#8ea0a9;--line:#41535c;--acc:#35c2b3;--accbg:#173a38;--sel:#1f5b58;--peer:#1e2c33;--same:#26494b;--err:#ff6b66;--errbg:#4a2224;--user:#6cc1ee;--ok:#4cd08b}
+.sw{display:flex;gap:2px}.sw button{width:40px;height:40px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center}
+.sw i{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:block}
+.sw button.on i{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 </style>
 </head>
 <body>
@@ -106,7 +111,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 
 <section class="scr" id="game">
 <div class="top"><button class="btn" id="back">‹ Menu</button><div class="pt"><b id="ptitle">Puzzle</b><span id="pmeta"></span></div><button class="btn pri" id="pause">Pause</button></div>
-<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="tm" id="tm">00:00</div></div>
+<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw" role="group" aria-label="Background colour"><button data-bg="default" aria-label="Default background"><i style="background:#eef2f1"></i></button><button data-bg="white" aria-label="White background"><i style="background:#ffffff"></i></button><button data-bg="night" aria-label="Night background"><i style="background:#10181d"></i></button></div><div class="tm" id="tm">00:00</div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
 <div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button></div>
 <div class="pad" id="pad"></div>
@@ -345,6 +350,15 @@ document.addEventListener("keydown",e=>{
   S.sel=r*9+c;render();e.preventDefault();
  }
 });
+/* ---------- background colour (saved on this device) ---------- */
+function setBg(v){
+ if(v==="default")document.documentElement.removeAttribute("data-bg");else document.documentElement.setAttribute("data-bg",v);
+ document.querySelectorAll(".sw button").forEach(b=>b.classList.toggle("on",b.dataset.bg===v));
+ try{localStorage.setItem("expertSudokuBg",v)}catch(e){}
+}
+document.querySelectorAll(".sw button").forEach(b=>b.onclick=()=>setBg(b.dataset.bg));
+let savedBg="default";try{savedBg=localStorage.getItem("expertSudokuBg")||"default"}catch(e){}
+setBg(["default","white","night"].includes(savedBg)?savedBg:"default");
 /* ---------- build the fixed library, then open the home screen ---------- */
 function ready(){$("#load").style.display="none";show("home");if(!DB.cur)nameModal(true)}
 (function gen(i){
