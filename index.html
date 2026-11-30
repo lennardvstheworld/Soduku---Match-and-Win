@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f766e">
-<title>Expert Sudoku</title>
+<title>SUDOKU 100</title>
 <style>
 :root{--bg:#eef2f1;--panel:#fbfcfc;--ink:#14212b;--mut:#5d6e78;--line:#a9b7bd;--acc:#0f766e;--accbg:#d3ece9;--sel:#a7ddd6;--peer:#e2eceb;--same:#c4e3df;--err:#c2312d;--errbg:#fbdcda;--user:#0b5f8a;--ok:#16794a;--bs:min(calc(100vw - 28px),calc(100dvh - 330px),520px);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -56,7 +56,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .c.g{color:var(--ink);font-weight:700}
 .c.p{background:var(--peer)}.c.s2{background:var(--same)}.c.sel{background:var(--sel)}
 .c.e{color:var(--err);background:var(--errbg);font-weight:700}
-.nt{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:100%;height:100%;font-size:2.1cqw;color:var(--mut);font-weight:600;line-height:1}
+.nt{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:100%;height:100%;font-size:3.2cqw;color:var(--mut);font-weight:700;line-height:1}
 .nt i{font-style:normal;display:flex;align-items:center;justify-content:center}
 .cover{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;border:3px solid var(--ink);border-radius:4px}
 .cover b{font-size:24px}
@@ -86,13 +86,22 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .sw{display:flex;gap:2px}.sw button{width:40px;height:40px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center}
 .sw i{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:block}
 .sw button.on i{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+:root{--hsel:#8fe0d6;--hsame:#ffd35a;--hpeer:#d9e8e6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--hsel:#1f8a80;--hsame:#5a4608;--hpeer:#243840}}
+:root[data-theme="dark"],:root[data-bg="night"]{--hsel:#1f8a80;--hsame:#5a4608;--hpeer:#243840}
+:root[data-bg="white"]{--hsel:#8fe0d6;--hsame:#ffd35a;--hpeer:#d9e8e6}
+.c.p{background:var(--hpeer)}
+.c.s2{background:var(--hsame);color:var(--ink);font-weight:700}
+.c.sel{background:var(--hsel);box-shadow:inset 0 0 0 3px var(--acc)}
+.c.e{background:var(--errbg);color:var(--err);font-weight:700}
+.tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 </style>
 </head>
 <body>
 <div id="load"><b style="font-size:18px">Building 100 puzzles…</b><div class="bar"><i id="bar"></i></div><span style="color:var(--mut);font-size:13px">Each one is checked for a single solution.</span></div>
 
 <section class="scr" id="home">
-<h1>Expert Sudoku</h1><p>100 fixed puzzles. 3 mistakes allowed.</p>
+<h1>SUDOKU 100</h1><p>100 puzzles in 3 tiers. 3 mistakes allowed.</p>
 <button class="btn pri big" id="goPlay">Play</button>
 <button class="btn big" id="goScores">High scores</button>
 <button class="who" id="who"></button>
@@ -147,7 +156,7 @@ function makePuzzle(rng){
  return{sol,p};
 }
 /* human-style logic grader: singles + pointing/claiming, naked/hidden pairs, X-Wing */
-function grade(p){
+function grade(p,lv=3){
  const g=Int8Array.from(p),C=new Int16Array(81),used=new Set();
  for(let i=0;i<81;i++)if(!g[i]){let u=0;for(const q of PEERS[i])if(g[q])u|=1<<g[q];C[i]=~u&0x3FE}
  const put=(i,d)=>{g[i]=d;C[i]=0;for(const q of PEERS[i])C[q]&=~(1<<d)};
@@ -179,22 +188,37 @@ function grade(p){
   for(let i=0;i<81;i++)if(!g[i])left++;
   if(!left)return{ok:true,used};
   if(prog)continue;
-  if(pointing()||nakedPair()||hiddenPair()||xwing())continue;
+  if((lv>=1&&pointing())||(lv>=2&&nakedPair())||(lv>=3&&(hiddenPair()||xwing())))continue;
   return{ok:false,used};
  }
  return{ok:false,used};
 }
-function build(n){
+function buildHard(n){
  const rng=mulberry(20260+n*7919);let fb=null,last=null;
  for(let t=0;t<10;t++){
   const{sol,p}=makePuzzle(rng),r=grade(p);
-  const rec={n,p,sol,clues:p.filter(Boolean).length,tech:r.ok?[...r.used]:[...r.used,"Forcing chains"]};
+  const rec={n,tier:1,p,sol,clues:p.filter(Boolean).length,tech:r.ok?[...r.used]:[...r.used,"Forcing chains"]};
   last=rec;
   if(r.ok&&r.used.size)return rec;   // not solvable by singles alone, but fully logical
   if(!r.ok&&!fb)fb=rec;              // needs a guess or forcing chain: still expert
  }
  return fb||last;
 }
+/* Tier 3 = puzzles 1-20 (singles only), Tier 2 = 21-70 (adds pointing/claiming + naked pairs), Tier 1 = 71-100 (hardest) */
+const tierOf=n=>n<=20?3:n<=70?2:1;
+function buildEasy(n,tier){
+ const rng=mulberry(777+n*104729),L=tier===3?0:2,floor=tier===3?33:28;let last=null,cnt;
+ for(let t=0;t<30;t++){
+  const sol=new Int8Array(81);solve(sol,1,rng,true);
+  const p=sol.slice();cnt=81;
+  for(const i of shuffle([...Array(81).keys()],rng)){if(cnt<=floor)break;const v=p[i];p[i]=0;if(grade(p,L).ok)cnt--;else p[i]=v}
+  const r=grade(p,L);
+  last={n,tier,p,sol,clues:p.filter(Boolean).length,tech:tier===3?["Singles"]:[...r.used]};
+  if(tier===3||r.used.size)return last;
+ }
+ return last;
+}
+const build=n=>{const t=tierOf(n);return t===1?buildHard(n):buildEasy(n,t)};
 /* ---------- players & saved times (stored on this device) ---------- */
 let DB={users:[],cur:""};
 try{const d=JSON.parse(localStorage.getItem("expertSudokuV2")||"{}");if(Array.isArray(d.users))DB={users:d.users,cur:d.cur||""}}catch(e){}
@@ -225,7 +249,7 @@ function show(n){
 function needUser(){if(me())return false;nameModal(true);return true}
 function buildPick(){
  const L=$("#plist"),B=me()?me().best:{};L.innerHTML="";
- PUZ.forEach((P,i)=>{const t=B[P.n],b=document.createElement("button");b.className="pz"+(t!==undefined?" done":"");b.innerHTML="<b>#"+P.n+"</b><span>"+(t!==undefined?fmt(t):"Unsolved")+"</span>";b.onclick=()=>newGame(i);L.appendChild(b)});
+ PUZ.forEach((P,i)=>{if(i===0||P.tier!==PUZ[i-1].tier){const h=document.createElement("div");h.className="tierh";h.textContent="Tier "+P.tier+(P.tier===3?" · easiest":P.tier===1?" · hardest":"");L.appendChild(h)}const t=B[P.n],b=document.createElement("button");b.className="pz"+(t!==undefined?" done":"");b.innerHTML="<b>#"+P.n+"</b><span>"+(t!==undefined?fmt(t):"Unsolved")+"</span>";b.onclick=()=>newGame(i);L.appendChild(b)});
 }
 function row(a,b){const r=document.createElement("div");r.className="srow";const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x,t);return r}
 function rrow(n,rec){const r=document.createElement("div");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name:"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
@@ -263,7 +287,7 @@ function newGame(idx){
  const P=PUZ[idx];
  S={idx,P,v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,mist:0,t:0,paused:false,over:false};
  closeModal();$("#game").classList.remove("paused");show("game");
- $("#ptitle").textContent="Puzzle #"+P.n;$("#pmeta").textContent=P.clues+" clues · "+P.tech.slice(0,2).join(", ");
+ $("#ptitle").textContent="Puzzle #"+P.n;$("#pmeta").textContent="Tier "+P.tier+" · "+P.clues+" clues";
  render();
 }
 function render(){
@@ -362,9 +386,9 @@ setBg(["default","white","night"].includes(savedBg)?savedBg:"default");
 /* ---------- build the fixed library, then open the home screen ---------- */
 function ready(){$("#load").style.display="none";show("home");if(!DB.cur)nameModal(true)}
 (function gen(i){
- if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib1")||"null");
-  if(Array.isArray(c)&&c.length===100){c.forEach(x=>PUZ.push({n:x.n,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
- if(i>=100){try{localStorage.setItem("expertSudokuLib1",JSON.stringify(PUZ.map(x=>({n:x.n,clues:x.clues,tech:x.tech,p:[...x.p],sol:[...x.sol]}))))}catch(e){}ready();return}
+ if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib2")||"null");
+  if(Array.isArray(c)&&c.length===100){c.forEach(x=>PUZ.push({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
+ if(i>=100){try{localStorage.setItem("expertSudokuLib2",JSON.stringify(PUZ.map(x=>({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:[...x.p],sol:[...x.sol]}))))}catch(e){}ready();return}
  PUZ.push(build(i+1));$("#bar").style.width=(i+1)+"%";setTimeout(()=>gen(i+1),0);
 })(0);
 </script>
