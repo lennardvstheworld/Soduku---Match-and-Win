@@ -90,14 +90,19 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .c.e{background:var(--errbg);color:var(--err);font-weight:700}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:35;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
+.prog{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pr1{display:flex;justify-content:space-between;align-items:baseline}.pr1 span{color:var(--mut);font-variant-numeric:tabular-nums}
+.bar2{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar2 i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.chips{font-size:12px;color:var(--mut)}
+.pz.lock{opacity:.5}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 </style>
 </head>
 <body>
-<div id="load"><b style="font-size:18px">Building 100 puzzles…</b><div class="bar"><i id="bar"></i></div><span style="color:var(--mut);font-size:13px">Each one is checked for a single solution.</span></div>
+<div id="load"><b style="font-size:18px">Building 105 puzzles…</b><div class="bar"><i id="bar"></i></div><span style="color:var(--mut);font-size:13px">Each one is checked for a single solution.</span></div>
 
 <section class="scr" id="home">
-<h1>SUDOKU 100</h1><p>100 puzzles in 3 tiers. 3 mistakes allowed.</p>
+<h1>SUDOKU 100</h1><p>100 puzzles in 3 tiers, plus 5 bonus rounds. 3 mistakes allowed.</p>
 <button class="btn pri big" id="goPlay">Play</button>
 <button class="btn big" id="goScores">High scores</button>
 <button class="who" id="who"></button>
@@ -105,7 +110,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 
 <section class="scr" id="pick">
 <div class="hd"><button class="btn" id="pickBack">‹ Back</button><h2>Choose a puzzle</h2></div>
-<div class="col"><button class="btn pri" id="rand">Play random puzzle</button><div class="grid5" id="plist"></div></div>
+<div class="col"><div class="prog"><div class="pr1"><b id="progT"></b><span id="progS"></span></div><div class="bar2"><i id="progB"></i></div><div class="chips" id="progC"></div></div><button class="btn pri" id="rand">Play random puzzle</button><div class="grid5" id="plist"></div></div>
 </section>
 
 <section class="scr" id="scores">
@@ -191,20 +196,21 @@ function grade(p,lv=3){
  return{ok:false,used};
 }
 function buildHard(n){
- const rng=mulberry(20260+n*7919);let fb=null,last=null;
- for(let t=0;t<10;t++){
+ const rng=mulberry(20260+n*7919);let last=null;
+ for(let t=0;t<40;t++){
   const{sol,p}=makePuzzle(rng),r=grade(p);
-  const rec={n,tier:1,p,sol,clues:p.filter(Boolean).length,tech:r.ok?[...r.used]:[...r.used,"Forcing chains"]};
+  const rec={n,tier:0,p,sol,clues:p.filter(Boolean).length,tech:r.ok?[...r.used]:[...r.used,"Forcing chains"]};
   last=rec;
-  if(r.ok&&r.used.size)return rec;   // not solvable by singles alone, but fully logical
-  if(!r.ok&&!fb)fb=rec;              // needs a guess or forcing chain: still expert
+  if(!grade(p,2).ok)return rec;   // needs hidden pairs, X-Wing or forcing: harder than anything in tiers 1-3
  }
- return fb||last;
+ return last;
 }
-/* Tier 3 = puzzles 1-20 (singles only), Tier 2 = 21-70 (adds pointing/claiming + naked pairs), Tier 1 = 71-100 (hardest) */
-const tierOf=n=>n<=20?3:n<=70?2:1;
+/* Tier 3 = #1-20 (singles only, most clues), Tier 2 = #21-70 (+ pointing/claiming), Tier 1 = #71-100 (+ naked pairs, fewest clues),
+   Bonus = #101-105 (the old hard recipe: sparse, needs advanced techniques or forcing chains) */
+const tierOf=n=>n>100?0:n<=20?3:n<=70?2:1;
+const CFG={3:{L:0,floor:38},2:{L:1,floor:34},1:{L:2,floor:30}};
 function buildEasy(n,tier){
- const rng=mulberry(777+n*104729),L=tier===3?0:2,floor=tier===3?33:28;let last=null,cnt;
+ const rng=mulberry(777+n*104729),{L,floor}=CFG[tier];let last=null,cnt;
  for(let t=0;t<30;t++){
   const sol=new Int8Array(81);solve(sol,1,rng,true);
   const p=sol.slice();cnt=81;
@@ -215,17 +221,18 @@ function buildEasy(n,tier){
  }
  return last;
 }
-const build=n=>{const t=tierOf(n);return t===1?buildHard(n):buildEasy(n,t)};
+const build=n=>{const t=tierOf(n);return t===0?buildHard(n):buildEasy(n,t)};
 /* ---------- players & saved times (stored on this device) ---------- */
-let DB={users:[],cur:""};
-try{const d=JSON.parse(localStorage.getItem("expertSudokuV2")||"{}");if(Array.isArray(d.users))DB={users:d.users,cur:d.cur||""}}catch(e){}
+let DB={users:[],cur:"",ver:3};
+try{const d=JSON.parse(localStorage.getItem("expertSudokuV2")||"{}");if(Array.isArray(d.users)){DB={users:d.users,cur:d.cur||"",ver:3};if(d.ver!==3)DB.users.forEach(u=>{u.best={}})}}catch(e){}
 const save=()=>{try{localStorage.setItem("expertSudokuV2",JSON.stringify(DB))}catch(e){}};
+save();
 const me=()=>DB.users.find(u=>u.name===DB.cur);
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 function setUser(raw){
  const name=raw.trim().replace(/\s+/g," ").slice(0,16);if(!name)return false;
  let u=DB.users.find(x=>x.name.toLowerCase()===name.toLowerCase());
- if(!u){let best={};if(!DB.users.length){try{best=JSON.parse(localStorage.getItem("expertSudokuBest")||"{}")||{}}catch(e){}}u={name,best};DB.users.push(u)}
+ if(!u){u={name,best:{}};DB.users.push(u)}
  DB.cur=u.name;save();closeModal();renderHome();return true;
 }
 function modal(h){$("#modal").innerHTML=h;$("#mask").classList.add("on")}
@@ -244,9 +251,23 @@ function show(n){
  if(n==="pick")buildPick();if(n==="scores"){tab="R";buildScores()}if(n==="home")renderHome();
 }
 function needUser(){if(me())return false;nameModal(true);return true}
+const tierCount=(B,t)=>PUZ.filter(P=>P.tier===t&&B[P.n]!==undefined).length;
+const bonusUnlocked=()=>{const B=me()?me().best:{};return[1,2,3].every(t=>tierCount(B,t)>=10)};
 function buildPick(){
- const L=$("#plist"),B=me()?me().best:{};L.innerHTML="";
- PUZ.forEach((P,i)=>{if(i===0||P.tier!==PUZ[i-1].tier){const h=document.createElement("div");h.className="tierh";h.textContent="Tier "+P.tier+(P.tier===3?" · easiest":P.tier===1?" · hardest":"");L.appendChild(h)}const t=B[P.n],b=document.createElement("button");b.className="pz"+(t!==undefined?" done":"");b.innerHTML="<b>#"+P.n+"</b><span>"+(t!==undefined?fmt(t):"Unsolved")+"</span>";b.onclick=()=>newGame(i);L.appendChild(b)});
+ const L=$("#plist"),B=me()?me().best:{},open=bonusUnlocked();L.innerHTML="";
+ const c={1:Math.min(tierCount(B,1),10),2:Math.min(tierCount(B,2),10),3:Math.min(tierCount(B,3),10)},got=c[1]+c[2]+c[3];
+ $("#progB").style.width=got/30*100+"%";
+ $("#progT").textContent=open?"Bonus rounds unlocked":"Unlock the bonus rounds";
+ $("#progS").textContent=open?"#101 to #105":got+" of 30";
+ $("#progC").textContent="Solve 10 in every tier. Tier 3: "+c[3]+"/10 · Tier 2: "+c[2]+"/10 · Tier 1: "+c[1]+"/10";
+ const TN={3:"Tier 3 · easiest",2:"Tier 2",1:"Tier 1 · hardest of the 100",0:open?"Bonus rounds · toughest":"Bonus rounds · locked"};
+ PUZ.forEach((P,i)=>{
+  if(i===0||P.tier!==PUZ[i-1].tier){const h=document.createElement("div");h.className="tierh";h.textContent=TN[P.tier];L.appendChild(h)}
+  const t=B[P.n],lock=P.tier===0&&!open,b=document.createElement("button");
+  b.className="pz"+(t!==undefined?" done":"")+(lock?" lock":"");
+  b.innerHTML="<b>#"+P.n+"</b><span>"+(lock?"Locked":t!==undefined?fmt(t):"Unsolved")+"</span>";
+  b.onclick=()=>newGame(i);L.appendChild(b);
+ });
 }
 function row(a,b){const r=document.createElement("div");r.className="srow";const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x,t);return r}
 function rrow(n,rec){const r=document.createElement("div");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name:"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
@@ -256,7 +277,7 @@ async function buildScores(){
  const L=$("#slist"),T=$("#ssum");L.innerHTML="";const my=++tok;
  if(tab==="M"){
   const u=me(),B=u?u.best:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
-  T.textContent=ks.length?u.name+": solved "+ks.length+" of 100. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
+  T.textContent=ks.length?u.name+": solved "+ks.length+" of 105. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
   ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]))));return;
  }
  T.textContent="Loading records…";
@@ -264,8 +285,8 @@ async function buildScores(){
   const d=await(await fetch(API,{cache:"no-store"})).json();if(my!==tok)return;if(d.error)throw 0;
   const R={};Object.entries(d||{}).forEach(([k,v])=>{if(v&&typeof v.time==="number"&&typeof v.name==="string")R[+k]=v});
   const n=Object.keys(R).length;
-  T.textContent=n?"Fastest time on each puzzle. "+n+" of 100 have a record.":"No records yet. Be the first.";
-  for(let k=1;k<=100;k++)L.appendChild(rrow(k,R[k]));
+  T.textContent=n?"Fastest time on each puzzle. "+n+" of 105 have a record.":"No records yet. Be the first.";
+  for(let k=1;k<=105;k++)L.appendChild(rrow(k,R[k]));
  }catch(e){if(my===tok)T.textContent="Couldn’t load records. Check your connection and reopen this screen."}
 }
 async function submitRecord(n,t,name){
@@ -281,10 +302,11 @@ for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b
 for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
 function newGame(idx){
  if(needUser())return;
+ if(idx>=100&&!bonusUnlocked()){toast("Solve 10 puzzles in each tier to unlock the bonus rounds");return}
  const P=PUZ[idx];
  S={idx,P,v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,mist:0,t:0,paused:false,over:false};
  closeModal();$("#game").classList.remove("paused");show("game");
- $("#ptitle").textContent="Puzzle #"+P.n;$("#pmeta").textContent="Tier "+P.tier+" · "+P.clues+" clues";
+ $("#ptitle").textContent="Puzzle #"+P.n;$("#pmeta").textContent=(P.tier?"Tier "+P.tier:"Bonus")+" · "+P.clues+" clues";
  render();
 }
 function render(){
@@ -333,12 +355,14 @@ function lose(){
  modal('<h2>Game over</h2><p>You used all 3 mistakes on puzzle #'+S.P.n+'.</p><div class="row"><button class="btn pri" id="m1">Retry</button><button class="btn" id="m2">Other puzzle</button></div>');
  $("#m1").onclick=()=>newGame(S.idx);$("#m2").onclick=()=>{closeModal();show("pick")};
 }
+function nextIdx(i){const n=i+1;return n<100||(n<105&&bonusUnlocked())?n:0}
 function win(){
- S.over=true;const u=me(),n=S.P.n,prev=u.best[n],rec=prev===undefined||S.t<prev;
+ S.over=true;const u=me(),n=S.P.n,prev=u.best[n],rec=prev===undefined||S.t<prev,was=bonusUnlocked();
  if(rec){u.best[n]=S.t;save()}
- modal('<h2>Puzzle solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>'+(rec?(prev===undefined?"First time solving #"+n+".":"New best, down from "+fmt(prev)+"."):"Your best is "+fmt(prev)+".")+' Mistakes: '+S.mist+'.</p><p id="wr"></p><div class="row"><button class="btn pri" id="m1">Next puzzle</button><button class="btn" id="m2">Menu</button></div>');
+ const just=!was&&bonusUnlocked();
+ modal('<h2>Puzzle solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>'+(rec?(prev===undefined?"First time solving #"+n+".":"New best, down from "+fmt(prev)+"."):"Your best is "+fmt(prev)+".")+' Mistakes: '+S.mist+'.</p>'+(just?'<p><b>Bonus rounds unlocked!</b> Find #101 to #105 at the bottom of the puzzle list.</p>':'')+'<p id="wr"></p><div class="row"><button class="btn pri" id="m1">Next puzzle</button><button class="btn" id="m2">Menu</button></div>');
  submitRecord(n,S.t,u.name).then(r=>{const el=$("#wr");if(!el||!r)return;el.textContent=r.err?"Couldn’t reach the shared leaderboard.":r.won?"New record for #"+n+"!":"Record for #"+n+": "+fmt(r.rec.time)+" by "+r.rec.name+"."});
- $("#m1").onclick=()=>newGame(S.idx%100===99?0:S.idx+1);$("#m2").onclick=()=>{closeModal();show("pick")};
+ $("#m1").onclick=()=>newGame(nextIdx(S.idx));$("#m2").onclick=()=>{closeModal();show("pick")};
 }
 function setPause(p){
  if(!S||S.over||!$("#game").classList.contains("on"))return;
@@ -389,10 +413,10 @@ setBg(["white","peach","black"].includes(savedBg)?savedBg:"white");
 /* ---------- build the fixed library, then open the home screen ---------- */
 function ready(){$("#load").style.display="none";show("home");if(!DB.cur)nameModal(true)}
 (function gen(i){
- if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib2")||"null");
-  if(Array.isArray(c)&&c.length===100){c.forEach(x=>PUZ.push({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
- if(i>=100){try{localStorage.setItem("expertSudokuLib2",JSON.stringify(PUZ.map(x=>({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:[...x.p],sol:[...x.sol]}))))}catch(e){}ready();return}
- PUZ.push(build(i+1));$("#bar").style.width=(i+1)+"%";setTimeout(()=>gen(i+1),0);
+ if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib3")||"null");
+  if(Array.isArray(c)&&c.length===105){c.forEach(x=>PUZ.push({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
+ if(i>=105){try{localStorage.setItem("expertSudokuLib3",JSON.stringify(PUZ.map(x=>({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:[...x.p],sol:[...x.sol]}))))}catch(e){}ready();return}
+ PUZ.push(build(i+1));$("#bar").style.width=Math.round((i+1)*100/105)+"%";setTimeout(()=>gen(i+1),0);
 })(0);
 </script>
 </body>
