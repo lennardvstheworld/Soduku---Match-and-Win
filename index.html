@@ -37,7 +37,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .tabs{display:flex;gap:6px}.tabs button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-weight:600}
 .tabs button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .srow span:first-child{min-width:46px}.srow .nm{flex:1;padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
-.srow.m{opacity:.55}.srow.you{border-color:var(--ok)}
+button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:48px;align-items:center}.srow b{margin-left:auto}.srow::after{content:"›";margin-left:10px;color:var(--mut);font-size:20px;line-height:1}.srow.m{opacity:.55}.srow.you{border-color:var(--ok)}
 .sub{font-weight:700;margin:8px 0 0}
 #game{gap:8px;justify-content:flex-start}
 .top{width:var(--bs);display:flex;align-items:center;gap:8px}
@@ -116,7 +116,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 <section class="scr" id="scores">
 <div class="hd"><button class="btn" id="scBack">‹ Back</button><h2>High scores</h2></div>
 <div class="col"><div class="tabs"><button id="tabR">Records</button><button id="tabM">My times</button></div>
-<p class="sum" id="ssum"></p><div class="col" id="slist" style="gap:6px"></div></div>
+<p class="sum" id="shint">Tap any puzzle to play it and try to beat the time.</p><p class="sum" id="ssum"></p><div class="col" id="slist" style="gap:6px"></div></div>
 </section>
 
 <section class="scr" id="game">
@@ -248,7 +248,7 @@ function nameModal(force){
 function renderHome(){$("#who").textContent=DB.cur?"Playing as "+DB.cur+" · change":"Choose a player name"}
 function show(n){
  document.querySelectorAll(".scr").forEach(s=>s.classList.toggle("on",s.id===n));
- if(n==="pick")buildPick();if(n==="scores"){tab="R";buildScores()}if(n==="home")renderHome();
+ if(n==="pick")buildPick();if(n==="scores")buildScores();if(n==="home")renderHome();
 }
 function needUser(){if(me())return false;nameModal(true);return true}
 const tierCount=(B,t)=>PUZ.filter(P=>P.tier===t&&B[P.n]!==undefined).length;
@@ -266,11 +266,11 @@ function buildPick(){
   const t=B[P.n],lock=P.tier===0&&!open,b=document.createElement("button");
   b.className="pz"+(t!==undefined?" done":"")+(lock?" lock":"");
   b.innerHTML="<b>#"+P.n+"</b><span>"+(lock?"Locked":t!==undefined?fmt(t):"Unsolved")+"</span>";
-  b.onclick=()=>newGame(i);L.appendChild(b);
+  b.onclick=()=>newGame(i,"pick");L.appendChild(b);
  });
 }
-function row(a,b){const r=document.createElement("div");r.className="srow";const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x,t);return r}
-function rrow(n,rec){const r=document.createElement("div");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name:"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
+function row(a,b,idx){const r=document.createElement("button");r.className="srow";r.onclick=()=>newGame(idx,"scores");const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x,t);return r}
+function rrow(n,rec){const r=document.createElement("button");r.onclick=()=>newGame(n-1,"scores");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name:"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
 let tab="R",tok=0;
 async function buildScores(){
  $("#tabR").classList.toggle("on",tab==="R");$("#tabM").classList.toggle("on",tab==="M");
@@ -278,7 +278,7 @@ async function buildScores(){
  if(tab==="M"){
   const u=me(),B=u?u.best:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
   T.textContent=ks.length?u.name+": solved "+ks.length+" of 105. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
-  ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]))));return;
+  ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]),k-1)));return;
  }
  T.textContent="Loading records…";
  try{
@@ -297,10 +297,11 @@ async function submitRecord(n,t,name){
  }catch(e){return{err:1}}
 }
 /* ---------- game ---------- */
-const PUZ=[];let S=null;const cells=[],board=$("#board"),padEl=$("#pad");
+const PUZ=[];let S=null,from="pick";const cells=[],board=$("#board"),padEl=$("#pad");
 for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render()}};board.appendChild(b);cells.push(b)}
 for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
-function newGame(idx){
+function newGame(idx,src){
+ if(src)from=src;
  if(needUser())return;
  if(idx>=100&&!bonusUnlocked()){toast("Solve 10 puzzles in each tier to unlock the bonus rounds");return}
  const P=PUZ[idx];
@@ -353,7 +354,7 @@ function erase(){
 function lose(){
  S.over=true;
  modal('<h2>Game over</h2><p>You used all 3 mistakes on puzzle #'+S.P.n+'.</p><div class="row"><button class="btn pri" id="m1">Retry</button><button class="btn" id="m2">Other puzzle</button></div>');
- $("#m1").onclick=()=>newGame(S.idx);$("#m2").onclick=()=>{closeModal();show("pick")};
+ $("#m1").onclick=()=>newGame(S.idx);$("#m2").onclick=()=>{closeModal();show(from)};
 }
 function nextIdx(i){const n=i+1;return n<100||(n<105&&bonusUnlocked())?n:0}
 function win(){
@@ -362,7 +363,7 @@ function win(){
  const just=!was&&bonusUnlocked();
  modal('<h2>Puzzle solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>'+(rec?(prev===undefined?"First time solving #"+n+".":"New best, down from "+fmt(prev)+"."):"Your best is "+fmt(prev)+".")+' Mistakes: '+S.mist+'.</p>'+(just?'<p><b>Bonus rounds unlocked!</b> Find #101 to #105 at the bottom of the puzzle list.</p>':'')+'<p id="wr"></p><div class="row"><button class="btn pri" id="m1">Next puzzle</button><button class="btn" id="m2">Menu</button></div>');
  submitRecord(n,S.t,u.name).then(r=>{const el=$("#wr");if(!el||!r)return;el.textContent=r.err?"Couldn’t reach the shared leaderboard.":r.won?"New record for #"+n+"!":"Record for #"+n+": "+fmt(r.rec.time)+" by "+r.rec.name+"."});
- $("#m1").onclick=()=>newGame(nextIdx(S.idx));$("#m2").onclick=()=>{closeModal();show("pick")};
+ $("#m1").onclick=()=>newGame(nextIdx(S.idx));$("#m2").onclick=()=>{closeModal();show(from)};
 }
 function setPause(p){
  if(!S||S.over||!$("#game").classList.contains("on"))return;
@@ -376,17 +377,17 @@ $("#resume").onclick=()=>setPause(false);
 $("#erase").onclick=erase;$("#eraseAll").onclick=eraseAll;
 $("#notes").onclick=()=>{if(S){S.notes=!S.notes;render()}};
 $("#back").onclick=()=>{
- if(!S||S.over){show("pick");return}
+ if(!S||S.over){show(from);return}
  setPause(true);
  modal('<h2>Leave this puzzle?</h2><p>Your progress on #'+S.P.n+' will be lost.</p><div class="row"><button class="btn pri" id="m1">Keep playing</button><button class="btn" id="m2">Leave</button></div>');
- $("#m1").onclick=()=>{closeModal();setPause(false)};$("#m2").onclick=()=>{closeModal();S=null;show("pick")};
+ $("#m1").onclick=()=>{closeModal();setPause(false)};$("#m2").onclick=()=>{closeModal();S=null;show(from)};
 };
 $("#goPlay").onclick=()=>{if(!needUser())show("pick")};
-$("#goScores").onclick=()=>{if(!needUser())show("scores")};
+$("#goScores").onclick=()=>{if(!needUser()){tab="R";show("scores")}};
 $("#tabR").onclick=()=>{tab="R";buildScores()};$("#tabM").onclick=()=>{tab="M";buildScores()};
 $("#who").onclick=()=>nameModal(false);
 $("#pickBack").onclick=$("#scBack").onclick=()=>show("home");
-$("#rand").onclick=()=>{let k;do{k=Math.floor(Math.random()*100)}while(S&&k===S.idx);newGame(k)};
+$("#rand").onclick=()=>{let k;do{k=Math.floor(Math.random()*100)}while(S&&k===S.idx);newGame(k,"pick")};
 document.addEventListener("keydown",e=>{
  if(!S||!$("#game").classList.contains("on")||$("#mask").classList.contains("on")||e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key;
