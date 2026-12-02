@@ -1,5 +1,9 @@
 {
-  "name": "expert-sudoku",
+  "name": "sudoku-100-vercel",
+  "version": "1.0.0",
   "private": true,
-  "dependencies": { "@vercel/blob": "^2.3.0" }
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@vercel/blob": "^2.3.0"
+  }
 }
