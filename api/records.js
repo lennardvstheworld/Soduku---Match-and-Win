@@ -1,69 +1,143 @@
-// Vercel serverless function: shared fastest-time records, kept in ONE Vercel Blob file.
-// GET  /api/records  -> { "12": {name,time}, ..., "d20261203": {name,time} }   (puzzle records + today's daily record)
-// POST /api/records  { n, name, time }  or  { daily: "YYYY-MM-DD", name, time }  -> { won: true } or { won: false, rec }
-// Set the env var BLOB_ACCESS to "public" if your Blob store is public (default: "private").
-const PATH = "sudoku/records-v3.json";
-const ACCESS = process.env.BLOB_ACCESS === "public" ? "public" : "private";
-let blobLib;
-const blob = async () => (blobLib = blobLib || (await import("@vercel/blob")));
-const sgDay = (off = 0) => new Date(Date.now() + 8 * 3600e3 + off * 864e5).toISOString().slice(0, 10); // Singapore date
+const { randomBytes, scryptSync, timingSafeEqual, createHmac } = require('crypto');
+const { put, get } = require('@vercel/blob');
 
-async function readAll() {
-  const b = await blob();
-  const r = await b.get(PATH, { access: ACCESS, useCache: false });
-  if (!r || r.statusCode !== 200) return {};
-  try { return JSON.parse(await new Response(r.stream).text()) || {}; } catch (e) { return {}; }
+const STORE = 'sudoku/game-data-v4.json';
+const PUZZLE_VERSION = 4;
+const ACCESS_PIN = process.env.SUDOKU_ACCESS_PIN;
+const SESSION_SECRET = process.env.SESSION_SECRET;
+const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN;
+const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().replace(/\s+/g, ' ').slice(0, 16);
+const todaySG = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+
+function sign(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  return body + '.' + sig;
 }
-
-async function submit(key, name, t) {
-  const b = await blob();
-  for (let i = 0; i < 4; i++) {
-    let etag = null;
-    try { etag = (await b.head(PATH)).etag; } catch (e) { /* first write */ }
-    const data = await readAll();
-    const cur = data[key];
-    if (cur && Number(cur.time) <= t) return { won: false, rec: cur };
-    data[key] = { name, time: t };
-    if (key[0] === "d") for (const k of Object.keys(data)) if (k[0] === "d" && k < key) delete data[k]; // drop older daily records
-    try {
-      await b.put(PATH, JSON.stringify(data), {
-        access: ACCESS, addRandomSuffix: false, allowOverwrite: true,
-        contentType: "application/json", cacheControlMaxAge: 60,
-        ...(etag ? { ifMatch: etag } : {}),
-      });
-      return { won: true };
-    } catch (e) {
-      if (e && e.name === "BlobPreconditionFailedError") continue;
-      throw e;
-    }
+function verify(token) {
+  if (!token || !SESSION_SECRET) return null;
+  const [body, sig] = String(token).split('.');
+  if (!body || !sig) return null;
+  const expected = createHmac('sha256', SESSION_SECRET).update(body).digest();
+  let actual; try { actual = Buffer.from(sig, 'base64url'); } catch { return null; }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  try { const p = JSON.parse(Buffer.from(body, 'base64url').toString()); return p.exp > Date.now() ? p : null; } catch { return null; }
+}
+function pinHash(pin, salt) { return scryptSync(pin, salt, 32).toString('hex'); }
+function sameHash(a, b) {
+  try { const x = Buffer.from(a, 'hex'), y = Buffer.from(b, 'hex'); return x.length === y.length && timingSafeEqual(x, y); } catch { return false; }
+}
+async function readStore() {
+  const result = await get(STORE, { access: 'private', token: BLOB_TOKEN, useCache: false });
+  if (!result || result.statusCode !== 200) return { version: PUZZLE_VERSION, players: [] };
+  let data;
+  try { data = JSON.parse(await new Response(result.stream).text()) || {}; }
+  catch { data = { version: PUZZLE_VERSION, players: [] }; }
+  Object.defineProperty(data, '_etag', { value: result.blob.etag, writable: true, enumerable: false });
+  if (data.version !== PUZZLE_VERSION) {
+    data.version = PUZZLE_VERSION;
+    data.players = (data.players || []).map(p => ({ ...p, best: {}, daily: {} }));
+    await writeStore(data);
   }
-  throw new Error("busy");
+  return data;
 }
+async function writeStore(data) {
+  const options = { access: 'private', token: BLOB_TOKEN, addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', cacheControlMaxAge: 60 };
+  if (data._etag) options.ifMatch = data._etag;
+  const saved = await put(STORE, JSON.stringify(data), options);
+  Object.defineProperty(data, '_etag', { value: saved.etag, writable: true, enumerable: false });
+}
+async function updateStore(mutator) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const data = await readStore();
+    const result = await mutator(data);
+    try { await writeStore(data); return result; }
+    catch (e) { if (e && e.name === 'BlobPreconditionFailedError') continue; throw e; }
+  }
+  throw new Error('The shared records are busy. Please try again.');
+}
+function leaderboard(data) {
+  const out = {};
+  for (const p of data.players) for (const [n, time] of Object.entries(p.best || {})) {
+    if (!/^\d+$/.test(n) || !Number.isInteger(time)) continue;
+    if (!out[n] || time < out[n].time) out[n] = { name: p.name, time };
+  }
+  const daily = {};
+  for (const p of data.players) for (const [day, time] of Object.entries(p.daily || {})) {
+    if (!daily[day] || time < daily[day].time) daily[day] = { name: p.name, time };
+  }
+  return { records: out, daily };
+}
+function send(res, status, body) { return res.status(status).json(body); }
 
 module.exports = async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Vary', 'Authorization');
+  if (!ACCESS_PIN || !SESSION_SECRET || !BLOB_TOKEN) return send(res, 500, { error: 'Server setup incomplete. Configure SUDOKU_ACCESS_PIN, SESSION_SECRET and BLOB_READ_WRITE_TOKEN in Vercel.' });
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const session = verify(token);
   try {
-    if (req.method === "GET") return res.status(200).json(await readAll());
-    if (req.method === "POST") {
-      const b = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
-      const t = Number(b.time);
-      const name = String(b.name || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
-      let key;
-      if (b.daily !== undefined) {
-        const d = String(b.daily);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || ![sgDay(-1), sgDay(0), sgDay(1)].includes(d)) return res.status(400).json({ error: "invalid" });
-        key = "d" + d.replace(/-/g, "");
-      } else {
-        const n = Number(b.n);
-        if (!Number.isInteger(n) || n < 1 || n > 105) return res.status(400).json({ error: "invalid" });
-        key = String(n);
+    if (req.method === 'POST') {
+      const b = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+      if (b.action === 'unlock') {
+        if (String(b.pin || '') !== ACCESS_PIN) return send(res, 401, { error: 'Incorrect game access PIN.' });
+        return send(res, 200, { token: sign({ role: 'access', exp: Date.now() + 3650 * 86400000 }) });
       }
-      if (!Number.isInteger(t) || t < 20 || t > 86400 || !name) return res.status(400).json({ error: "invalid" });
-      return res.status(200).json(await submit(key, name, t));
+      if (!session || !['access', 'player'].includes(session.role)) return send(res, 401, { error: 'Please unlock the game first.' });
+      if (b.action === 'register' || b.action === 'login') {
+        if (session.role !== 'access') return send(res, 403, { error: 'Invalid session.' });
+        const name = cleanName(b.name), pin = String(b.pin || '');
+        if (name.length < 1 || !/^\d{4}$/.test(pin)) return send(res, 400, { error: 'Enter a name and a 4-digit player PIN.' });
+        let player;
+        if (b.action === 'register') {
+          try {
+            player = await updateStore(async data => {
+              if (data.players.some(p => p.name.toLowerCase() === name.toLowerCase())) throw Object.assign(new Error('That player name is already registered. Log in instead.'), { statusCode: 409 });
+              const salt = randomBytes(16).toString('hex');
+              const created = { id: randomBytes(16).toString('hex'), name, salt, pinHash: pinHash(pin, salt), best: {}, daily: {} };
+              data.players.push(created); return created;
+            });
+          } catch (e) { if (e.statusCode === 409) return send(res, 409, { error: e.message }); throw e; }
+        } else {
+          const data = await readStore();
+          player = data.players.find(p => p.name.toLowerCase() === name.toLowerCase());
+          if (!player || !sameHash(player.pinHash, pinHash(pin, player.salt))) return send(res, 401, { error: 'Player name or PIN is incorrect.' });
+        }
+        return send(res, 200, { token: sign({ role: 'player', id: player.id, exp: Date.now() + 30 * 86400000 }), player: { name: player.name, best: player.best || {} } });
+      }
+      if (session.role !== 'player') return send(res, 403, { error: 'Player login required.' });
+      if (b.action === 'reset') {
+        const ok = await updateStore(async data => { const p = data.players.find(x => x.id === session.id); if (!p) return false; p.best = {}; p.daily = {}; return true; });
+        if (!ok) return send(res, 401, { error: 'Player account not found. Please log in again.' });
+        return send(res, 200, { ok: true, best: {} });
+      }
+      if (b.action === 'submit') {
+        const time = Number(b.time);
+        if (!Number.isInteger(time) || time < 1 || time > 86400) return send(res, 400, { error: 'Invalid time.' });
+        if (b.daily) {
+          const day = String(b.daily);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Math.abs(Date.parse(day + 'T00:00:00Z') - Date.parse(todaySG() + 'T00:00:00Z')) > 86400000) return send(res, 400, { error: 'Invalid daily puzzle date.' });
+          const best = await updateStore(async data => { const p = data.players.find(x => x.id === session.id); if (!p) return null; p.daily = p.daily || {}; if (p.daily[day] === undefined || time < p.daily[day]) p.daily[day] = time; return p.daily[day]; });
+          if (best === null) return send(res, 401, { error: 'Player account not found. Please log in again.' });
+          return send(res, 200, { ok: true, time, best });
+        }
+        const n = Number(b.n);
+        if (!Number.isInteger(n) || n < 1 || n > 105) return send(res, 400, { error: 'Invalid puzzle number.' });
+        const best = await updateStore(async data => { const p = data.players.find(x => x.id === session.id); if (!p) return null; p.best = p.best || {}; const key = String(n); if (p.best[key] === undefined || time < p.best[key]) p.best[key] = time; return p.best[key]; });
+        if (best === null) return send(res, 401, { error: 'Player account not found. Please log in again.' });
+        return send(res, 200, { ok: true, time, best });
+      }
+      return send(res, 400, { error: 'Unknown action.' });
     }
-    res.status(405).json({ error: "method not allowed" });
+    if (req.method === 'GET') {
+      if (!session || !['access', 'player'].includes(session.role)) return send(res, 401, { error: 'Please unlock the game first.' });
+      const data = await readStore(), scores = leaderboard(data);
+      const player = session.role === 'player' ? data.players.find(p => p.id === session.id) : null;
+      return send(res, 200, { ...scores, me: player ? { name: player.name, best: player.best || {} } : null });
+    }
+    res.setHeader('Allow', 'GET, POST'); return send(res, 405, { error: 'Method not allowed.' });
   } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: "server error" });
+    console.error('Sudoku API error:', e);
+    return send(res, 500, { error: 'Could not access shared game data. Check Vercel Blob configuration.' });
   }
 };
