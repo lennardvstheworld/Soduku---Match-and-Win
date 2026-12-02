@@ -116,7 +116,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <section class="scr" id="scores">
 <div class="hd"><button class="btn" id="scBack">‹ Back</button><h2>High scores</h2></div>
 <div class="col"><div class="tabs"><button id="tabR">Records</button><button id="tabM">My times</button></div>
-<p class="sum" id="shint">Tap any puzzle to play it and try to beat the time.</p><p class="sum" id="ssum"></p><p class="sum" id="slead" style="color:var(--ink);font-weight:600"></p><div class="col" id="slist" style="gap:6px"></div></div>
+<p class="sum" id="shint">Tap any puzzle to play it and try to beat the time.</p><p class="sum" id="ssum"></p><p class="sum" id="slead" style="color:var(--ink);font-weight:600"></p><button class="btn" id="resetMine" hidden>Reset my times</button><div class="col" id="slist" style="gap:6px"></div></div>
 </section>
 
 <section class="scr" id="game">
@@ -274,7 +274,7 @@ function rrow(n,rec){const r=document.createElement("button");r.onclick=()=>newG
 let tab="R",tok=0;
 async function buildScores(){
  $("#tabR").classList.toggle("on",tab==="R");$("#tabM").classList.toggle("on",tab==="M");
- const L=$("#slist"),T=$("#ssum");L.innerHTML="";$("#slead").textContent="";const my=++tok;
+ const L=$("#slist"),T=$("#ssum");L.innerHTML="";$("#resetMine").hidden=tab!=="M"||!me();$("#slead").textContent="";const my=++tok;
  if(tab==="M"){
   const u=me(),B=u?u.best:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
   T.textContent=ks.length?u.name+": solved "+ks.length+" of 105. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
@@ -388,6 +388,9 @@ $("#back").onclick=()=>{
 $("#goPlay").onclick=()=>{if(!needUser())show("pick")};
 $("#goScores").onclick=()=>{if(!needUser()){tab="R";show("scores")}};
 $("#tabR").onclick=()=>{tab="R";buildScores()};$("#tabM").onclick=()=>{tab="M";buildScores()};
+$("#resetMine").onclick=()=>{const u=me();if(!u)return;
+ modal('<h2>Reset your times?</h2><p>This clears every saved time for <b id="rn"></b> on this device. The shared Records are not affected.</p><div class="row"><button class="btn pri" id="m1">Reset</button><button class="btn" id="m2">Cancel</button></div>');
+ $("#rn").textContent=u.name;$("#m1").onclick=()=>{u.best={};save();closeModal();buildScores()};$("#m2").onclick=closeModal};
 $("#who").onclick=()=>nameModal(false);
 $("#pickBack").onclick=$("#scBack").onclick=()=>show("home");
 $("#rand").onclick=()=>{let k;do{k=Math.floor(Math.random()*100)}while(S&&k===S.idx);newGame(k,"pick")};
