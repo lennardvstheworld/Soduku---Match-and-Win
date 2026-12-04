@@ -102,6 +102,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .trow.cur{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.trow.lock{opacity:.55}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 .tools button{font-size:14px;padding:0 2px}
+.learnbar{width:var(--bs)}.learnbar button{width:100%;min-height:42px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-weight:600}.learnbar button.on{background:var(--accbg);border-color:var(--acc)}.learnbar button:disabled{opacity:1;cursor:default}.learnhint{width:var(--bs);padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px}.learnhint p{margin:0 0 10px}.learnhint .row{gap:8px}.learnhint .btn{min-height:40px;padding:8px 10px;font-size:13px}
 .c.hl:not(.sel){background:var(--accbg);box-shadow:inset 0 0 0 3px var(--acc)}
 .pad button.act{background:var(--accbg);border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 .medals{display:flex;gap:16px;justify-content:center}
@@ -142,6 +143,8 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw"><button id="themeBtn" aria-label="Change background theme"><i></i></button></div><div class="tmw"><span class="rec" id="rec"></span><div class="tm" id="tm">00:00</div></div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
 <div class="tools"><button id="notes">Notes: off</button><button id="hunt">Hunt: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
+<div class="learnbar"><button id="learnBtn" aria-pressed="false">Learn while playing</button></div>
+<div class="learnhint" id="learnHint" hidden aria-live="polite"></div>
 <div class="pad" id="pad"></div>
 </section>
 
@@ -344,7 +347,7 @@ for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<s
 let RECS={};
 function loadRecs(){return api().then(d=>{RECS=d.records||{};paceUI()}).catch(()=>{})}
 function paceUI(){
- const el=$("#rec");if(!el)return;const r=S&&RECS[S.rkey];
+ const el=$("#rec");if(!el)return;if(S&&S.learn){el.textContent="Learning mode";el.className="rec";return}const r=S&&RECS[S.rkey];
  if(!r||typeof r.time!=="number"){el.textContent="";el.className="rec";return}
  const total=S.g.filter(x=>!x).length;let fill=0;for(let i=0;i<81;i++)if(!S.g[i]&&S.v[i]&&!S.err[i])fill++;
  const ahead=!S.over&&fill/total>=Math.min(1,S.t/r.time);
@@ -364,8 +367,8 @@ function newDaily(src){
  P.daily=d.key;begin(P,-1);
 }
 function begin(P,idx){
- S={idx,P,rkey:P.daily?"d"+P.daily.replace(/-/g,""):String(P.n),v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,hunt:0,huntOn:false,mist:0,t:0,paused:false,over:false};
- closeModal();$("#game").classList.remove("paused");show("game");
+ S={idx,P,rkey:P.daily?"d"+P.daily.replace(/-/g,""):String(P.n),v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,hunt:0,huntOn:false,mist:0,t:0,paused:false,over:false,learn:false,learnMoves:0,learnSeen:new Set()};
+ closeModal();$("#learnHint").hidden=true;$("#game").classList.remove("paused");show("game");
  $("#ptitle").textContent=P.daily?"Daily puzzle":"Puzzle #"+P.n;
  $("#pmeta").textContent=(P.daily?"Daily · ":"")+(P.tier?"Tier "+P.tier:"Bonus")+" · "+P.clues+" clues";
  render();loadRecs();
@@ -387,7 +390,8 @@ function render(){
  const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
  [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.classList.toggle("act",H===d);b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
  $("#hearts").innerHTML=[0,1,2].map(k=>'<i class="'+(k<3-S.mist?"":"x")+'"></i>').join("");
- $("#tm").textContent=fmt(S.t);paceUI();
+ $("#tm").textContent=S.learn?"00:00":fmt(S.t);paceUI();
+ $("#learnBtn").textContent=S.learn?"Learn while playing: on":"Learn while playing";$("#learnBtn").classList.toggle("on",S.learn);$("#learnBtn").disabled=S.learn;$("#learnBtn").setAttribute("aria-pressed",String(S.learn));
  $("#notes").textContent="Notes: "+(S.notes?"on":"off");$("#notes").classList.toggle("on",S.notes);
  $("#hunt").textContent="Hunt: "+(S.huntOn?"on":"off");$("#hunt").classList.toggle("on",S.huntOn);
  $("#pause").textContent=S.paused?"Resume":"Pause";
@@ -397,6 +401,46 @@ function placeOk(i,d){ // correct digit: fill the cell and remove that digit fro
  for(const q of PEERS[i])S.nt[q]&=~(1<<d);
 }
 function checkWin(){if(S.v.every((x,k)=>x===S.P.sol[k]))win()}
+function learningOpportunity(){
+ if(!S||!S.learn)return null;
+ const cand=new Int16Array(81);
+ for(let i=0;i<81;i++){
+  if(S.g[i]||(S.v[i]&&!S.err[i]))continue;
+  let used=0;for(const q of PEERS[i])if(S.v[q]&&!S.err[q])used|=1<<S.v[q];
+  cand[i]=~used&0x3FE;
+ }
+ for(let i=0;i<81;i++)if(cand[i]&&pc(cand[i])===1){
+  const d=31-Math.clz32(cand[i]);
+  return{key:"n:"+i+":"+d,tech:"Naked single",cell:i,digit:d,
+   why:"This cell has only one possible candidate. Every other digit is already ruled out by its row, column or 3×3 box."};
+ }
+ for(const U of UNITS){
+  for(let d=1;d<=9;d++){
+   const spots=U.filter(i=>cand[i]&(1<<d));
+   if(spots.length===1){
+    const i=spots[0],r=(i/9|0)+1,c=i%9+1;
+    const kind=U.every(x=>(x/9|0)===(U[0]/9|0))?"row":U.every(x=>x%9===U[0]%9)?"column":"3×3 box";
+    return{key:"h:"+kind+":"+U[0]+":"+d,tech:"Hidden single",cell:i,digit:d,
+     why:"In this "+kind+", "+d+" has only one possible position. The other empty cells in that unit cannot contain "+d+"."};
+   }
+  }
+ }
+ return null;
+}
+function maybeLearningTip(force=false){
+ if(!S||!S.learn||S.paused||S.over||$("#learnHint").hidden===false)return;
+ if(!force&&(!S.learnMoves||S.learnMoves%3!==0))return;
+ const op=learningOpportunity();if(!op||S.learnSeen.has(op.key))return;
+ S.learnSeen.add(op.key);
+ const box=$("#learnHint");box.hidden=false;
+ box.innerHTML='<p><b>A solving opportunity is available.</b> Want to see the technique?</p><div class="row"><button class="btn pri" id="learnReveal">Reveal explanation</button><button class="btn" id="learnContinue">Continue solving</button></div>';
+ $("#learnReveal").onclick=()=>{
+  const r=(op.cell/9|0)+1,c=op.cell%9+1;
+  box.innerHTML='<p><b>'+op.tech+'</b></p><p>'+op.why+'</p><p>Look at row '+r+', column '+c+'. The deduction is '+op.digit+'.</p><button class="btn pri" id="learnContinue">Continue solving</button>';
+  $("#learnContinue").onclick=()=>{box.hidden=true};
+ };
+ $("#learnContinue").onclick=()=>{box.hidden=true};
+}
 function input(d){
  if(!S||S.paused||S.over)return;
  if(S.huntOn){S.hunt=S.hunt===d?0:d;render();return}
@@ -409,7 +453,7 @@ function input(d){
   S.nt[i]^=1<<d;
   render();return}
  if(S.v[i]&&!S.err[i])return;
- if(d===S.P.sol[i]){placeOk(i,d);render();checkWin()}
+ if(d===S.P.sol[i]){placeOk(i,d);render();checkWin();if(!S.over&&S.learn){S.learnMoves++;maybeLearningTip()}}
  else{S.v[i]=d;S.nt[i]=0;S.err[i]=1;S.mist++;render();if(S.mist>=3)lose()}
 }
 let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1700)}
@@ -431,7 +475,20 @@ function winDaily(u){
  $("#m1").onclick=()=>{closeModal();tab="R";show("scores")};$("#m2").onclick=()=>{closeModal();show(from)};
 }
 function win(){
- S.over=true;const u=me();
+ S.over=true;
+ if(S.learn){
+  $("#learnHint").hidden=true;
+  if(S.P.daily){
+   modal('<h2>Daily puzzle completed!</h2><p>This practice run is not timed and has not been added to your daily records or leaderboard.</p><div class="row"><button class="btn pri" id="m1">Daily scores</button><button class="btn" id="m2">Menu</button></div>');
+   $("#m1").onclick=()=>{closeModal();tab="R";show("scores")};
+  }else{
+   modal('<h2>Puzzle completed!</h2><p>You solved this puzzle in learning mode. This practice run is not timed and has not been added to your records, leaderboard or clear count.</p><div class="row"><button class="btn pri" id="m1">Next puzzle</button><button class="btn" id="m2">Menu</button></div>');
+   $("#m1").onclick=()=>newGame(nextIdx(S.idx));
+  }
+  $("#m2").onclick=()=>{closeModal();show(from)};
+  return;
+ }
+ const u=me();
  if(S.P.daily){winDaily(u);return}
  const n=S.P.n,prev=u.best[n],rec=prev===undefined||S.t<prev,was=bonusUnlocked();
  if(rec){u.best[n]=S.t}
@@ -445,9 +502,15 @@ function setPause(p){
  if(!S||S.over||!$("#game").classList.contains("on"))return;
  S.paused=p;$("#game").classList.toggle("paused",p);render();
 }
-setInterval(()=>{if(S&&!S.paused&&!S.over&&$("#game").classList.contains("on")){S.t++;$("#tm").textContent=fmt(S.t);paceUI()}},1000);
+setInterval(()=>{if(S&&!S.learn&&!S.paused&&!S.over&&$("#game").classList.contains("on")){S.t++;$("#tm").textContent=fmt(S.t);paceUI()}},1000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)setPause(true)});
 addEventListener("pagehide",()=>setPause(true));
+$("#learnBtn").onclick=()=>{
+ if(!S||S.paused||S.over||S.learn)return;
+ S.learn=true;S.t=0;$("#learnHint").hidden=true;render();
+ toast("Learning mode on · this run will not count towards records");
+ maybeLearningTip(true);
+};
 $("#pause").onclick=()=>setPause(!S.paused);
 $("#resume").onclick=()=>setPause(false);
 $("#erase").onclick=erase;$("#eraseAll").onclick=eraseAll;
