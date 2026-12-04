@@ -101,17 +101,24 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .tsw{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);flex:none}.tn{flex:1;font-weight:600}.tt{font-size:13px;color:var(--mut)}
 .trow.cur{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.trow.lock{opacity:.55}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
+.tools button{font-size:14px;padding:0 2px}
+.c.hl:not(.sel){background:var(--accbg);box-shadow:inset 0 0 0 3px var(--acc)}
+.pad button.act{background:var(--accbg);border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.medals{display:flex;gap:16px;justify-content:center}
+.medal{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mut);font-weight:600}
+.medal svg{width:46px;height:54px}
 </style>
 </head>
 <body>
 <div id="load"><b style="font-size:18px">Building 105 puzzles…</b><div class="bar"><i id="bar"></i></div><span style="color:var(--mut);font-size:13px">Each one is checked for a single solution.</span></div>
 
 <section class="scr" id="home">
-<h1>SUDOKU 100</h1><p>100 puzzles in 3 tiers, plus 5 bonus rounds. 3 mistakes allowed. Cloud-saved player accounts.</p>
+<h1>SUDOKU</h1><p>100 puzzles. Zero mercy</p>
 <button class="btn pri big" id="goPlay">Play</button>
 <button class="btn big" id="goScores">High scores</button>
 <button class="btn big" id="goThemes">Unlock themes</button>
 <button class="who" id="who"></button>
+<div class="medals" id="medals"></div>
 </section>
 
 <section class="scr" id="pick">
@@ -134,7 +141,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <div class="top"><button class="btn" id="back">‹ Menu</button><div class="pt"><b id="ptitle">Puzzle</b><span id="pmeta"></span></div><button class="btn pri" id="pause">Pause</button></div>
 <div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw"><button id="themeBtn" aria-label="Change background theme"><i></i></button></div><div class="tmw"><span class="rec" id="rec"></span><div class="tm" id="tm">00:00</div></div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
-<div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
+<div class="tools"><button id="notes">Notes: off</button><button id="hunt">Hunt: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
 <div class="pad" id="pad"></div>
 </section>
 
@@ -265,7 +272,19 @@ function accessModal(){
  const unlock=async()=>{const msg=$("#authmsg");msg.textContent="Checking…";try{const d=await api({action:"unlock",pin:$("#accesspin").value},"");accessToken=d.token;localStorage.setItem("sudokuAccessToken",accessToken);closeModal();if(playerToken){try{await refreshPlayer()}catch(e){playerToken="";localStorage.removeItem("sudokuPlayerToken")}}if(!me())nameModal(true);renderHome()}catch(e){msg.textContent=e.message}};
  $("#unlock").onclick=unlock;$("#accesspin").onkeydown=e=>{if(e.key==="Enter")unlock()};
 }
-function renderHome(){ensureTheme();$("#who").textContent=DB.cur?"Playing as "+DB.cur+" · change":"Choose a player name"}
+const MEDALS=[{tier:1,name:"Bronze",c1:"#efb27a",c2:"#a8672a"},{tier:2,name:"Silver",c1:"#f4f6f8",c2:"#9aa5ae"},{tier:3,name:"Gold",c1:"#ffe680",c2:"#d4a010"}];
+const tierDone=(B,t)=>{const L=PUZ.filter(P=>P.tier===t);return L.length>0&&L.every(P=>B[P.n]!==undefined)};
+function renderMedals(){
+ const box=$("#medals"),u=me();box.innerHTML="";
+ if(!u||!PUZ.length)return;
+ MEDALS.forEach(m=>{
+  if(!tierDone(u.best||{},m.tier))return;
+  const d=document.createElement("div");d.className="medal";d.setAttribute("role","img");d.setAttribute("aria-label",m.name+" medal: every Tier "+m.tier+" puzzle cleared");
+  d.innerHTML='<svg viewBox="0 0 46 54" aria-hidden="true"><defs><linearGradient id="mg'+m.tier+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+m.c1+'"/><stop offset="1" stop-color="'+m.c2+'"/></linearGradient></defs><path d="M11 0h11l5 17H16z" fill="#c2312d"/><path d="M35 0H24l-5 17h11z" fill="#2563a8"/><circle cx="23" cy="34" r="17" fill="url(#mg'+m.tier+')" stroke="'+m.c2+'" stroke-width="2"/><circle cx="23" cy="34" r="12" fill="none" stroke="'+m.c2+'" stroke-width="1" opacity=".6"/><text x="23" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="#4a3210">'+m.tier+'</text></svg><span>'+m.name+'</span>';
+  box.appendChild(d);
+ });
+}
+function renderHome(){ensureTheme();renderMedals();$("#who").textContent=DB.cur?"Playing as "+DB.cur+" · change":"Choose a player name"}
 function show(n){
  document.querySelectorAll(".scr").forEach(s=>s.classList.toggle("on",s.id===n));
  if(n==="pick")buildPick();if(n==="scores")buildScores();if(n==="home")renderHome();if(n==="themes")buildThemes();
@@ -320,7 +339,7 @@ async function submitRecord(sel,t){
 }
 /* ---------- game ---------- */
 const PUZ=[];let S=null,from="pick";const cells=[],board=$("#board"),padEl=$("#pad");
-for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render()}};board.appendChild(b);cells.push(b)}
+for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;if(S.huntOn&&S.v[i]&&!S.err[i])S.hunt=S.v[i];render()}};board.appendChild(b);cells.push(b)}
 for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
 let RECS={};
 function loadRecs(){return api().then(d=>{RECS=d.records||{};paceUI()}).catch(()=>{})}
@@ -345,7 +364,7 @@ function newDaily(src){
  P.daily=d.key;begin(P,-1);
 }
 function begin(P,idx){
- S={idx,P,rkey:P.daily?"d"+P.daily.replace(/-/g,""):String(P.n),v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,mist:0,t:0,paused:false,over:false};
+ S={idx,P,rkey:P.daily?"d"+P.daily.replace(/-/g,""):String(P.n),v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,hunt:0,huntOn:false,mist:0,t:0,paused:false,over:false};
  closeModal();$("#game").classList.remove("paused");show("game");
  $("#ptitle").textContent=P.daily?"Daily puzzle":"Puzzle #"+P.n;
  $("#pmeta").textContent=(P.daily?"Daily · ":"")+(P.tier?"Tier "+P.tier:"Bonus")+" · "+P.clues+" clues";
@@ -353,11 +372,12 @@ function begin(P,idx){
 }
 function render(){
  if(!S)return;
- const sv=S.sel>=0?S.v[S.sel]:0;
+ const sv=S.sel>=0?S.v[S.sel]:0,H=S.huntOn?S.hunt:0;
  for(let i=0;i<81;i++){
   const el=cells[i],v=S.v[i];let cl="c";
   if(S.g[i])cl+=" g";
-  if(S.sel>=0){if(i===S.sel)cl+=" sel";else if(PEERS[S.sel].includes(i))cl+=" p";if(sv&&v===sv&&i!==S.sel)cl+=" s2"}
+  if(S.sel>=0){if(i===S.sel)cl+=" sel";else if(!H&&PEERS[S.sel].includes(i))cl+=" p";if(!H&&sv&&v===sv&&i!==S.sel)cl+=" s2"}
+  if(H){if(v===H&&!S.err[i])cl+=" s2";else if(!v&&!PEERS[i].some(q=>S.v[q]===H&&!S.err[q]))cl+=" hl"}
   if(S.err[i])cl+=" e";
   el.className=cl;
   if(v)el.textContent=v;
@@ -365,28 +385,29 @@ function render(){
   else el.textContent="";
  }
  const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
- [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
+ [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.classList.toggle("act",H===d);b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
  $("#hearts").innerHTML=[0,1,2].map(k=>'<i class="'+(k<3-S.mist?"":"x")+'"></i>').join("");
  $("#tm").textContent=fmt(S.t);paceUI();
  $("#notes").textContent="Notes: "+(S.notes?"on":"off");$("#notes").classList.toggle("on",S.notes);
+ $("#hunt").textContent="Hunt: "+(S.huntOn?"on":"off");$("#hunt").classList.toggle("on",S.huntOn);
  $("#pause").textContent=S.paused?"Resume":"Pause";
 }
-function placeOk(i,d){ // correct digit: fill the cell, clear that digit from peers' notes, auto-fill any cell left with one (correct) note
+function placeOk(i,d){ // correct digit: fill the cell and remove that digit from the pencil marks in its row, column and box
  S.v[i]=d;S.err[i]=0;S.nt[i]=0;
- for(const q of PEERS[i]){const was=S.nt[q];if(!was||!(was>>d&1))continue;S.nt[q]=was&~(1<<d);
-  if(!S.v[q]&&pc(S.nt[q])===1){const x=31-Math.clz32(S.nt[q]);if(x===S.P.sol[q])placeOk(q,x)}}
+ for(const q of PEERS[i])S.nt[q]&=~(1<<d);
 }
 function checkWin(){if(S.v.every((x,k)=>x===S.P.sol[k]))win()}
 function input(d){
- if(!S||S.paused||S.over||S.sel<0)return;
+ if(!S||S.paused||S.over)return;
+ if(S.huntOn){S.hunt=S.hunt===d?0:d;render();return}
+ if(S.sel<0)return;
  const i=S.sel;if(S.g[i])return;
  if(S.notes){
   if(S.v[i])return;
   const on=S.nt[i]>>d&1;
   if(!on&&PEERS[i].some(q=>S.v[q]===d&&!S.err[q])){toast(d+" is already in this row, column or box");return}
   S.nt[i]^=1<<d;
-  if(on&&pc(S.nt[i])===1){const x=31-Math.clz32(S.nt[i]);if(x===S.P.sol[i])placeOk(i,x)}
-  render();checkWin();return}
+  render();return}
  if(S.v[i]&&!S.err[i])return;
  if(d===S.P.sol[i]){placeOk(i,d);render();checkWin()}
  else{S.v[i]=d;S.nt[i]=0;S.err[i]=1;S.mist++;render();if(S.mist>=3)lose()}
@@ -430,7 +451,10 @@ addEventListener("pagehide",()=>setPause(true));
 $("#pause").onclick=()=>setPause(!S.paused);
 $("#resume").onclick=()=>setPause(false);
 $("#erase").onclick=erase;$("#eraseAll").onclick=eraseAll;
-$("#notes").onclick=()=>{if(S){S.notes=!S.notes;render()}};
+$("#notes").onclick=()=>{if(S){S.notes=!S.notes;if(S.notes){S.huntOn=false;S.hunt=0}render()}};
+$("#hunt").onclick=()=>{if(!S||S.paused||S.over)return;S.huntOn=!S.huntOn;
+ if(S.huntOn){S.notes=false;S.hunt=S.sel>=0&&S.v[S.sel]&&!S.err[S.sel]?S.v[S.sel]:0;toast(S.hunt?"Showing every "+S.hunt:"Hunt on: tap a number")}else S.hunt=0;
+ render()};
 $("#back").onclick=()=>{
  if(!S||S.over){show(from);return}
  setPause(true);
@@ -452,6 +476,7 @@ document.addEventListener("keydown",e=>{
  if(/^[1-9]$/.test(k)){input(+k);e.preventDefault()}
  else if(k==="Backspace"||k==="Delete"||k==="0"){erase();e.preventDefault()}
  else if(k==="n"||k==="N")$("#notes").click();
+ else if(k==="h"||k==="H")$("#hunt").click();
  else if(k==="p"||k==="P")setPause(!S.paused);
  else if(k.startsWith("Arrow")&&!S.paused){
   let s=S.sel<0?40:S.sel,r=s/9|0,c=s%9;
