@@ -103,8 +103,6 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 .tools button{font-size:14px;padding:0 2px}
 .learnbar{width:var(--bs)}.learnbar button{width:100%;min-height:42px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-weight:600}.learnbar button.on{background:var(--accbg);border-color:var(--acc)}.learnbar button:disabled{opacity:1;cursor:default}.learnhint{width:var(--bs);padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px}.learnhint p{margin:0 0 10px}.learnhint .row{gap:8px}.learnhint .btn{min-height:40px;padding:8px 10px;font-size:13px}
-.c.hl:not(.sel){background:var(--accbg);box-shadow:inset 0 0 0 3px var(--acc)}
-.pad button.act{background:var(--accbg);border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 .medals{display:flex;gap:16px;justify-content:center}
 .medal{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mut);font-weight:600}
 .medal svg{width:46px;height:54px}
@@ -142,10 +140,10 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <div class="top"><button class="btn" id="back">‹ Menu</button><div class="pt"><b id="ptitle">Puzzle</b><span id="pmeta"></span></div><button class="btn pri" id="pause">Pause</button></div>
 <div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw"><button id="themeBtn" aria-label="Change background theme"><i></i></button></div><div class="tmw"><span class="rec" id="rec"></span><div class="tm" id="tm">00:00</div></div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
-<div class="tools"><button id="notes">Notes: off</button><button id="hunt">Hunt: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
-<div class="learnbar"><button id="learnBtn" aria-pressed="false">Learn while playing</button></div>
-<div class="learnhint" id="learnHint" hidden aria-live="polite"></div>
+<div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
 <div class="pad" id="pad"></div>
+<div class="learnbar"><button id="learnBtn" aria-pressed="false">Learn</button></div>
+<div class="learnhint" id="learnHint" hidden aria-live="polite"></div>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
@@ -342,7 +340,7 @@ async function submitRecord(sel,t){
 }
 /* ---------- game ---------- */
 const PUZ=[];let S=null,from="pick";const cells=[],board=$("#board"),padEl=$("#pad");
-for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;if(S.huntOn&&S.v[i]&&!S.err[i])S.hunt=S.v[i];render()}};board.appendChild(b);cells.push(b)}
+for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render()}};board.appendChild(b);cells.push(b)}
 for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
 let RECS={};
 function loadRecs(){return api().then(d=>{RECS=d.records||{};paceUI()}).catch(()=>{})}
@@ -367,7 +365,7 @@ function newDaily(src){
  P.daily=d.key;begin(P,-1);
 }
 function begin(P,idx){
- S={idx,P,rkey:P.daily?"d"+P.daily.replace(/-/g,""):String(P.n),v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,hunt:0,huntOn:false,mist:0,t:0,paused:false,over:false,learn:false,learnMoves:0,learnSeen:new Set()};
+ S={idx,P,rkey:P.daily?"d"+P.daily.replace(/-/g,""):String(P.n),v:Int8Array.from(P.p),g:P.p.map(x=>x>0),err:new Uint8Array(81),nt:new Int16Array(81),sel:-1,notes:false,mist:0,t:0,paused:false,over:false,learn:false,learnMoves:0,learnSeen:new Set()};
  closeModal();$("#learnHint").hidden=true;$("#game").classList.remove("paused");show("game");
  $("#ptitle").textContent=P.daily?"Daily puzzle":"Puzzle #"+P.n;
  $("#pmeta").textContent=(P.daily?"Daily · ":"")+(P.tier?"Tier "+P.tier:"Bonus")+" · "+P.clues+" clues";
@@ -375,12 +373,11 @@ function begin(P,idx){
 }
 function render(){
  if(!S)return;
- const sv=S.sel>=0?S.v[S.sel]:0,H=S.huntOn?S.hunt:0;
+ const sv=S.sel>=0?S.v[S.sel]:0;
  for(let i=0;i<81;i++){
   const el=cells[i],v=S.v[i];let cl="c";
   if(S.g[i])cl+=" g";
-  if(S.sel>=0){if(i===S.sel)cl+=" sel";else if(!H&&PEERS[S.sel].includes(i))cl+=" p";if(!H&&sv&&v===sv&&i!==S.sel)cl+=" s2"}
-  if(H){if(v===H&&!S.err[i])cl+=" s2";else if(!v&&!PEERS[i].some(q=>S.v[q]===H&&!S.err[q]))cl+=" hl"}
+  if(S.sel>=0){if(i===S.sel)cl+=" sel";else if(PEERS[S.sel].includes(i))cl+=" p";if(sv&&v===sv&&i!==S.sel)cl+=" s2"}
   if(S.err[i])cl+=" e";
   el.className=cl;
   if(v)el.textContent=v;
@@ -388,12 +385,11 @@ function render(){
   else el.textContent="";
  }
  const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
- [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.classList.toggle("act",H===d);b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
+ [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
  $("#hearts").innerHTML=[0,1,2].map(k=>'<i class="'+(k<3-S.mist?"":"x")+'"></i>').join("");
  $("#tm").textContent=S.learn?"00:00":fmt(S.t);paceUI();
- $("#learnBtn").textContent=S.learn?"Learn while playing: on":"Learn while playing";$("#learnBtn").classList.toggle("on",S.learn);$("#learnBtn").disabled=S.learn;$("#learnBtn").setAttribute("aria-pressed",String(S.learn));
+ $("#learnBtn").textContent=S.learn?"Learn: on":"Learn";$("#learnBtn").classList.toggle("on",S.learn);$("#learnBtn").disabled=S.learn;$("#learnBtn").setAttribute("aria-pressed",String(S.learn));
  $("#notes").textContent="Notes: "+(S.notes?"on":"off");$("#notes").classList.toggle("on",S.notes);
- $("#hunt").textContent="Hunt: "+(S.huntOn?"on":"off");$("#hunt").classList.toggle("on",S.huntOn);
  $("#pause").textContent=S.paused?"Resume":"Pause";
 }
 function placeOk(i,d){ // correct digit: fill the cell and remove that digit from the pencil marks in its row, column and box
@@ -443,7 +439,6 @@ function maybeLearningTip(force=false){
 }
 function input(d){
  if(!S||S.paused||S.over)return;
- if(S.huntOn){S.hunt=S.hunt===d?0:d;render();return}
  if(S.sel<0)return;
  const i=S.sel;if(S.g[i])return;
  if(S.notes){
@@ -514,10 +509,7 @@ $("#learnBtn").onclick=()=>{
 $("#pause").onclick=()=>setPause(!S.paused);
 $("#resume").onclick=()=>setPause(false);
 $("#erase").onclick=erase;$("#eraseAll").onclick=eraseAll;
-$("#notes").onclick=()=>{if(S){S.notes=!S.notes;if(S.notes){S.huntOn=false;S.hunt=0}render()}};
-$("#hunt").onclick=()=>{if(!S||S.paused||S.over)return;S.huntOn=!S.huntOn;
- if(S.huntOn){S.notes=false;S.hunt=S.sel>=0&&S.v[S.sel]&&!S.err[S.sel]?S.v[S.sel]:0;toast(S.hunt?"Showing every "+S.hunt:"Hunt on: tap a number")}else S.hunt=0;
- render()};
+$("#notes").onclick=()=>{if(S){S.notes=!S.notes;render()}};
 $("#back").onclick=()=>{
  if(!S||S.over){show(from);return}
  setPause(true);
@@ -539,7 +531,6 @@ document.addEventListener("keydown",e=>{
  if(/^[1-9]$/.test(k)){input(+k);e.preventDefault()}
  else if(k==="Backspace"||k==="Delete"||k==="0"){erase();e.preventDefault()}
  else if(k==="n"||k==="N")$("#notes").click();
- else if(k==="h"||k==="H")$("#hunt").click();
  else if(k==="p"||k==="P")setPause(!S.paused);
  else if(k.startsWith("Arrow")&&!S.paused){
   let s=S.sel<0?40:S.sel,r=s/9|0,c=s%9;
