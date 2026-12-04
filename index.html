@@ -102,7 +102,8 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .trow.cur{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.trow.lock{opacity:.55}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 .tools button{font-size:14px;padding:0 2px}
-.learnbar{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:auto;z-index:40}.learnbar button{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 15px;border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #00000012}.learnbar button span{font-size:15px;line-height:1}.learnbar button:active{transform:translateY(1px)}.learnhint{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(68px,calc(env(safe-area-inset-bottom) + 56px));width:min(360px,calc(100vw - 24px));max-height:40vh;overflow:auto;padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px;z-index:39;box-shadow:0 4px 18px #00000020}.learnhint p{margin:0 0 10px}
+.learnbar{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:auto;z-index:40}.learnbar button{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 15px;border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #00000012}.learnbar button span{font-size:15px;line-height:1}.learnbar button:active{transform:translateY(1px)}.learnhint{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(68px,calc(env(safe-area-inset-bottom) + 56px));width:min(360px,calc(100vw - 24px));max-height:40vh;overflow:auto;padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px;z-index:39;box-shadow:0 4px 18px #00000020}.learnhint p{margin:0 0 10px}.learnhint .btn{width:100%}
+.c.lp:not(.sel){box-shadow:inset 0 0 0 3px var(--acc)}.c.le{background:var(--errbg)}.c.ln:not(.sel){box-shadow:inset 0 0 0 3px var(--ok)}
 .medals{display:flex;gap:16px;justify-content:center}
 .medal{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mut);font-weight:600}
 .medal svg{width:46px;height:54px}
@@ -373,12 +374,13 @@ function begin(P,idx){
 }
 function render(){
  if(!S)return;
- const sv=S.sel>=0?S.v[S.sel]:0;
+ const sv=S.sel>=0?S.v[S.sel]:0,LH=S.learn&&S.lhi&&!$("#learnHint").hidden?S.lhi:null;
  for(let i=0;i<81;i++){
   const el=cells[i],v=S.v[i];let cl="c";
   if(S.g[i])cl+=" g";
   if(S.sel>=0){if(i===S.sel)cl+=" sel";else if(PEERS[S.sel].includes(i))cl+=" p";if(sv&&v===sv&&i!==S.sel)cl+=" s2"}
   if(S.err[i])cl+=" e";
+  if(LH){if(LH.pat.includes(i))cl+=" lp";if(LH.elim.includes(i))cl+=" le";if(LH.next===i)cl+=" ln"}
   el.className=cl;
   if(v)el.textContent=v;
   else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++)h+="<i>"+(S.nt[i]>>d&1?d:"")+"</i>";el.innerHTML=h+"</div>"}
@@ -397,38 +399,81 @@ function placeOk(i,d){ // correct digit: fill the cell and remove that digit fro
  for(const q of PEERS[i])S.nt[q]&=~(1<<d);
 }
 function checkWin(){if(S.v.every((x,k)=>x===S.P.sol[k]))win()}
-function learningOpportunity(target){
- if(!S||!S.learn||target<0||target>80||S.g[target]||(S.v[target]&&!S.err[target]))return null;
- const cand=new Int16Array(81);
- for(let i=0;i<81;i++){
-  if(S.g[i]||(S.v[i]&&!S.err[i]))continue;
-  let used=0;for(const q of PEERS[i])if(S.v[q]&&!S.err[q])used|=1<<S.v[q];
-  cand[i]=~used&0x3FE;
- }
- if(cand[target]&&pc(cand[target])===1){
-  const d=31-Math.clz32(cand[target]);
-  return{tech:"Naked Single",digit:d,
-   why:"This cell has only one possible candidate. Every other digit is already ruled out by its row, column or 3×3 box."};
- }
- for(const U of UNITS){
-  if(!U.includes(target))continue;
-  for(let d=1;d<=9;d++){
-   const spots=U.filter(i=>cand[i]&(1<<d));
-   if(spots.length===1&&spots[0]===target){
-    const kind=U.every(x=>(x/9|0)===(U[0]/9|0))?"row":U.every(x=>x%9===U[0]%9)?"column":"3×3 box";
-    return{tech:"Hidden Single",digit:d,
-     why:"In this "+kind+", "+d+" has only one possible position. The other empty cells in that unit cannot contain "+d+"."};
-   }
-  }
- }
- return null;
+/*LEARN-START*/
+const cn=i=>"R"+((i/9|0)+1)+"C"+(i%9+1);
+const bxOf=i=>((i/9|0)/3|0)*3+(i%9/3|0);
+const uName=u=>u<9?"row "+(u+1):u<18?"column "+(u-8):"box "+(u-17);
+const cl2=a=>a.map(cn).join(", ");
+const fmtEl=el=>{const m={};el.forEach(e=>(m[e.c]=m[e.c]||[]).push(e.d));return Object.keys(m).map(k=>cn(+k)+" (remove "+m[k].join(", ")+")").join("; ")};
+function learnCand(){ // every rule-legal candidate, minus eliminations Learn has already taught
+ const c=new Int16Array(81);S.lel=S.lel||new Int16Array(81);
+ for(let i=0;i<81;i++){if(S.g[i]||(S.v[i]&&!S.err[i]))continue;let used=0;for(const q of PEERS[i])if(S.v[q]&&!S.err[q])used|=1<<S.v[q];c[i]=~used&0x3FE&~S.lel[i]}
+ return c;
 }
+function learnSteps(c){ // every available step, simplest techniques first
+ const out=[],E=(tech,cells,o)=>out.push(Object.assign({tech,cells},o));
+ for(let i=0;i<81;i++)if(c[i]&&pc(c[i])===1)E("Naked Single",[i],{place:{c:i,d:31-Math.clz32(c[i])}});
+ for(let u=0;u<27;u++)for(let d=1;d<10;d++){const sp=UNITS[u].filter(i=>c[i]>>d&1);if(sp.length===1)E("Hidden Single",sp,{unit:u,place:{c:sp[0],d}})}
+ for(let b=0;b<9;b++)for(let d=1;d<10;d++){ // pointing: a digit confined to one line inside a box
+  const sp=UNITS[18+b].filter(i=>c[i]>>d&1);if(sp.length<2)continue;
+  for(const [f,u0] of [[i=>i/9|0,0],[i=>i%9,9]]){
+   const k=f(sp[0]);if(!sp.every(i=>f(i)===k))continue;
+   const el=UNITS[u0+k].filter(i=>bxOf(i)!==b&&c[i]>>d&1).map(i=>({c:i,d}));
+   if(el.length)E(sp.length===2?"Pointing Pair":"Pointing Triple",sp,{digit:d,unit:18+b,line:u0+k,elim:el})}}
+ for(let u=0;u<18;u++)for(let d=1;d<10;d++){ // claiming: a digit in a line confined to one box
+  const sp=UNITS[u].filter(i=>c[i]>>d&1);if(sp.length<2||!sp.every(i=>bxOf(i)===bxOf(sp[0])))continue;
+  const b=bxOf(sp[0]),el=UNITS[18+b].filter(i=>!sp.includes(i)&&c[i]>>d&1).map(i=>({c:i,d}));
+  if(el.length)E(sp.length===2?"Claiming Pair":"Claiming Triple",sp,{digit:d,unit:u,box:b,elim:el})}
+ for(let u=0;u<27;u++){const U=UNITS[u];for(let a=0;a<9;a++)for(let b=a+1;b<9;b++){const i=U[a],j=U[b];
+  if(c[i]&&c[i]===c[j]&&pc(c[i])===2){const el=[];for(const k of U)if(k!==i&&k!==j)for(let d=1;d<10;d++)if((c[i]>>d&1)&&(c[k]>>d&1))el.push({c:k,d});
+   if(el.length)E("Naked Pair",[i,j],{unit:u,digits:[1,2,3,4,5,6,7,8,9].filter(d=>c[i]>>d&1),elim:el})}}}
+ for(let u=0;u<27;u++){const U=UNITS[u];for(let a=1;a<10;a++)for(let b=a+1;b<10;b++){
+  const A=U.filter(i=>c[i]>>a&1),B=U.filter(i=>c[i]>>b&1);
+  if(A.length===2&&B.length===2&&A[0]===B[0]&&A[1]===B[1]){const el=[];for(const i of A)for(let d=1;d<10;d++)if(d!==a&&d!==b&&(c[i]>>d&1))el.push({c:i,d});
+   if(el.length)E("Hidden Pair",A,{unit:u,digits:[a,b],elim:el})}}}
+ for(const fam of [0,9])for(let d=1;d<10;d++){const L=[];
+  for(let l=0;l<9;l++){const pos=[0,1,2,3,4,5,6,7,8].filter(k=>c[UNITS[fam+l][k]]>>d&1);if(pos.length===2)L.push({l,pos})}
+  for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++)if(L[a].pos[0]===L[b].pos[0]&&L[a].pos[1]===L[b].pos[1]){
+   const el=[];for(const k of L[a].pos)for(let l2=0;l2<9;l2++)if(l2!==L[a].l&&l2!==L[b].l){const i=UNITS[(fam?0:9)+k][l2];if(c[i]>>d&1)el.push({c:i,d})}
+   if(el.length){const cells=[];for(const o of [L[a],L[b]])for(const k of o.pos)cells.push(UNITS[fam+o.l][k]);E("X-Wing",cells,{digit:d,fam,lines:[L[a].l,L[b].l],elim:el})}}}
+ return out;
+}
+const stepInv=(s,t)=>s.cells.includes(t)||(s.place&&s.place.c===t)||(s.elim&&s.elim.some(e=>e.c===t));
+function learnText(s,target,direct){
+ const d=s.digit,g=s.digits;let t;
+ if(s.tech==="Naked Single")t="<b>Naked Single</b>: "+cn(s.place.c)+" has only one possible digit left, <b>"+s.place.d+"</b>. Every other digit is ruled out by its row, column or 3×3 box.";
+ else if(s.tech==="Hidden Single")t="<b>Hidden Single</b>: in "+uName(s.unit)+", <b>"+s.place.d+"</b> has only one possible position, "+cn(s.place.c)+". The other empty cells in that unit cannot hold "+s.place.d+".";
+ else if(/^Pointing/.test(s.tech))t="<b>"+s.tech+"</b>: in "+uName(s.unit)+", "+d+" can only go in "+cl2(s.cells)+", which all sit in "+uName(s.line)+". So "+d+" must be in one of them, and can be removed from the rest of "+uName(s.line)+": "+fmtEl(s.elim)+".";
+ else if(/^Claiming/.test(s.tech))t="<b>"+s.tech+"</b>: in "+uName(s.unit)+", "+d+" can only go in "+cl2(s.cells)+", which all sit in "+uName(18+s.box)+". So "+d+" must be in that line, and can be removed from the rest of the box: "+fmtEl(s.elim)+".";
+ else if(s.tech==="Naked Pair")t="<b>Naked Pair</b>: "+cl2(s.cells)+" can only be "+g[0]+" or "+g[1]+". They must hold those two digits, so "+g[0]+" and "+g[1]+" can be removed from the other cells in "+uName(s.unit)+": "+fmtEl(s.elim)+".";
+ else if(s.tech==="Hidden Pair")t="<b>Hidden Pair</b>: in "+uName(s.unit)+", "+g[0]+" and "+g[1]+" only fit in "+cl2(s.cells)+". Those cells must hold them, so every other candidate can be removed from those two cells: "+fmtEl(s.elim)+".";
+ else t="<b>X-Wing</b> on "+d+": in "+(s.fam?"columns ":"rows ")+s.lines.map(x=>x+1).join(" and ")+", "+d+" only fits in "+cl2(s.cells)+" (the corners of a rectangle). One diagonal must hold it, so "+d+" can be removed from the other cells in those "+(s.fam?"rows":"columns")+": "+fmtEl(s.elim)+".";
+ let rel="";
+ if(direct){const r=cn(target);
+  if(s.place&&s.place.c===target)rel="For "+r+", the forced digit is <b>"+s.place.d+"</b>.";
+  else if(s.elim&&s.elim.some(e=>e.c===target))rel=r+" is affected: remove "+s.elim.filter(e=>e.c===target).map(e=>e.d).join(", ")+" from its candidates.";
+  else rel=r+" is part of this pattern."}
+ return t+(rel?"</p><p>"+rel:"");
+}
+function learnCommit(){const t=S.ltip;if(t&&t.step&&t.step.elim){S.lel=S.lel||new Int16Array(81);for(const e of t.step.elim)S.lel[e.c]|=1<<e.d}S.ltip=null}
+/*LEARN-END*/
 function showLearningTip(target){
- const box=$("#learnHint"),op=learningOpportunity(target);
- if(!op){box.hidden=true;box.textContent="";return}
- const r=(target/9|0)+1,c=target%9+1;
+ const box=$("#learnHint");
+ if(!S||!S.learn||target<0||target>80||S.g[target]||(S.v[target]&&!S.err[target])){box.hidden=true;box.textContent="";if(S)S.lhi=null;if(S)render();return}
+ const sig=S.v.join("")+S.err.join("");let t=S.ltip;
+ if(!(t&&t.sig===sig&&t.step&&stepInv(t.step,target))){ // new situation: bank the last hint's eliminations, then look again
+  learnCommit();
+  const all=learnSteps(learnCand());
+  t=S.ltip={sig,step:all.find(x=>stepInv(x,target))||all[0]||null};
+ }
+ const s=t.step;
+ if(!s){S.lhi=null;box.hidden=false;box.innerHTML="<p><b>No clear technique found</b></p><p>None of the techniques Learn knows (singles, pairs, pointing, claiming, X-Wing) applies right now. Try filling in every pencil mark, then tap a cell again.</p>";render();return}
+ const direct=stepInv(s,target),key=s.place?s.place.c:s.cells[0];
+ S.lhi={pat:s.cells.slice(),elim:(s.elim||[]).map(e=>e.c),next:direct?-1:key};
  box.hidden=false;
- box.innerHTML='<p><b>'+op.tech+'</b></p><p>'+op.why+'</p><p>For this cell (row '+r+', column '+c+'), the forced digit is <b>'+op.digit+'</b>.</p>';
+ box.innerHTML=(direct?"":"<p><b>No direct clue for "+cn(target)+".</b> Try "+cn(key)+" next.</p>")+"<p>"+learnText(s,target,direct)+"</p>"+(direct?"":'<button class="btn" id="learnGo">Show me '+cn(key)+'</button>');
+ const go=$("#learnGo");if(go)go.onclick=()=>{S.sel=key;showLearningTip(key)};
+ render();
 }
 function input(d){
  if(!S||S.paused||S.over)return;
@@ -441,7 +486,7 @@ function input(d){
   S.nt[i]^=1<<d;
   render();return}
  if(S.v[i]&&!S.err[i])return;
- if(d===S.P.sol[i]){placeOk(i,d);render();$("#learnHint").hidden=true;checkWin()}
+ if(d===S.P.sol[i]){placeOk(i,d);S.lhi=null;render();$("#learnHint").hidden=true;checkWin()}
  else{S.v[i]=d;S.nt[i]=0;S.err[i]=1;S.mist++;render();if(S.mist>=3)lose()}
 }
 let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1700)}
@@ -499,7 +544,7 @@ $("#learnBtn").onclick=()=>{
  $("#learnCancel").onclick=closeModal;
  $("#learnStart").onclick=()=>{
   closeModal();S.learn=true;S.t=0;$("#learnHint").hidden=true;render();
-  toast("Learning mode on · select a cell to see a relevant clue");
+  toast("Learning mode on · select any cell for a clue");
  };
 };
 $("#pause").onclick=()=>setPause(!S.paused);
