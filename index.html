@@ -102,7 +102,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .trow.cur{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.trow.lock{opacity:.55}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 .tools button{font-size:14px;padding:0 2px}
-.learnbar{width:var(--bs)}.learnbar button{width:100%;min-height:42px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-weight:600}.learnbar button.on{background:var(--accbg);border-color:var(--acc)}.learnbar button:disabled{opacity:1;cursor:default}.learnhint{width:var(--bs);padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px}.learnhint p{margin:0 0 10px}.learnhint .row{gap:8px}.learnhint .btn{min-height:40px;padding:8px 10px;font-size:13px}
+.learnbar{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:auto;z-index:40}.learnbar button{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 15px;border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #00000012}.learnbar button span{font-size:15px;line-height:1}.learnbar button:active{transform:translateY(1px)}.learnhint{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(68px,calc(env(safe-area-inset-bottom) + 56px));width:min(360px,calc(100vw - 24px));max-height:40vh;overflow:auto;padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px;z-index:39;box-shadow:0 4px 18px #00000020}.learnhint p{margin:0 0 10px}
 .medals{display:flex;gap:16px;justify-content:center}
 .medal{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mut);font-weight:600}
 .medal svg{width:46px;height:54px}
@@ -142,7 +142,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
 <div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
 <div class="pad" id="pad"></div>
-<div class="learnbar"><button id="learnBtn" aria-pressed="false">Learn</button></div>
+<div class="learnbar"><button id="learnBtn" aria-pressed="false"><span aria-hidden="true">📖</span> Learn</button></div>
 <div class="learnhint" id="learnHint" hidden aria-live="polite"></div>
 </section>
 
@@ -340,7 +340,7 @@ async function submitRecord(sel,t){
 }
 /* ---------- game ---------- */
 const PUZ=[];let S=null,from="pick";const cells=[],board=$("#board"),padEl=$("#pad");
-for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render()}};board.appendChild(b);cells.push(b)}
+for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render();if(S.learn)showLearningTip(i)}};board.appendChild(b);cells.push(b)}
 for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
 let RECS={};
 function loadRecs(){return api().then(d=>{RECS=d.records||{};paceUI()}).catch(()=>{})}
@@ -388,7 +388,7 @@ function render(){
  [...padEl.children].forEach((b,k)=>{const d=k+1;b.disabled=cnt[d]>=9;b.lastChild.textContent=Math.max(0,9-cnt[d])+" left"});
  $("#hearts").innerHTML=[0,1,2].map(k=>'<i class="'+(k<3-S.mist?"":"x")+'"></i>').join("");
  $("#tm").textContent=S.learn?"00:00":fmt(S.t);paceUI();
- $("#learnBtn").textContent=S.learn?"Learn: on":"Learn";$("#learnBtn").classList.toggle("on",S.learn);$("#learnBtn").disabled=S.learn;$("#learnBtn").setAttribute("aria-pressed",String(S.learn));
+ $("#learnBtn").hidden=!!S.learn;$("#learnBtn").setAttribute("aria-pressed",String(S.learn));
  $("#notes").textContent="Notes: "+(S.notes?"on":"off");$("#notes").classList.toggle("on",S.notes);
  $("#pause").textContent=S.paused?"Resume":"Pause";
 }
@@ -397,45 +397,38 @@ function placeOk(i,d){ // correct digit: fill the cell and remove that digit fro
  for(const q of PEERS[i])S.nt[q]&=~(1<<d);
 }
 function checkWin(){if(S.v.every((x,k)=>x===S.P.sol[k]))win()}
-function learningOpportunity(){
- if(!S||!S.learn)return null;
+function learningOpportunity(target){
+ if(!S||!S.learn||target<0||target>80||S.g[target]||(S.v[target]&&!S.err[target]))return null;
  const cand=new Int16Array(81);
  for(let i=0;i<81;i++){
   if(S.g[i]||(S.v[i]&&!S.err[i]))continue;
   let used=0;for(const q of PEERS[i])if(S.v[q]&&!S.err[q])used|=1<<S.v[q];
   cand[i]=~used&0x3FE;
  }
- for(let i=0;i<81;i++)if(cand[i]&&pc(cand[i])===1){
-  const d=31-Math.clz32(cand[i]);
-  return{key:"n:"+i+":"+d,tech:"Naked single",cell:i,digit:d,
+ if(cand[target]&&pc(cand[target])===1){
+  const d=31-Math.clz32(cand[target]);
+  return{tech:"Naked Single",digit:d,
    why:"This cell has only one possible candidate. Every other digit is already ruled out by its row, column or 3×3 box."};
  }
  for(const U of UNITS){
+  if(!U.includes(target))continue;
   for(let d=1;d<=9;d++){
    const spots=U.filter(i=>cand[i]&(1<<d));
-   if(spots.length===1){
-    const i=spots[0],r=(i/9|0)+1,c=i%9+1;
+   if(spots.length===1&&spots[0]===target){
     const kind=U.every(x=>(x/9|0)===(U[0]/9|0))?"row":U.every(x=>x%9===U[0]%9)?"column":"3×3 box";
-    return{key:"h:"+kind+":"+U[0]+":"+d,tech:"Hidden single",cell:i,digit:d,
+    return{tech:"Hidden Single",digit:d,
      why:"In this "+kind+", "+d+" has only one possible position. The other empty cells in that unit cannot contain "+d+"."};
    }
   }
  }
  return null;
 }
-function maybeLearningTip(force=false){
- if(!S||!S.learn||S.paused||S.over||$("#learnHint").hidden===false)return;
- if(!force&&(!S.learnMoves||S.learnMoves%3!==0))return;
- const op=learningOpportunity();if(!op||S.learnSeen.has(op.key))return;
- S.learnSeen.add(op.key);
- const box=$("#learnHint");box.hidden=false;
- box.innerHTML='<p><b>A solving opportunity is available.</b> Want to see the technique?</p><div class="row"><button class="btn pri" id="learnReveal">Reveal explanation</button><button class="btn" id="learnContinue">Continue solving</button></div>';
- $("#learnReveal").onclick=()=>{
-  const r=(op.cell/9|0)+1,c=op.cell%9+1;
-  box.innerHTML='<p><b>'+op.tech+'</b></p><p>'+op.why+'</p><p>Look at row '+r+', column '+c+'. The deduction is '+op.digit+'.</p><button class="btn pri" id="learnContinue">Continue solving</button>';
-  $("#learnContinue").onclick=()=>{box.hidden=true};
- };
- $("#learnContinue").onclick=()=>{box.hidden=true};
+function showLearningTip(target){
+ const box=$("#learnHint"),op=learningOpportunity(target);
+ if(!op){box.hidden=true;box.textContent="";return}
+ const r=(target/9|0)+1,c=target%9+1;
+ box.hidden=false;
+ box.innerHTML='<p><b>'+op.tech+'</b></p><p>'+op.why+'</p><p>For this cell (row '+r+', column '+c+'), the forced digit is <b>'+op.digit+'</b>.</p>';
 }
 function input(d){
  if(!S||S.paused||S.over)return;
@@ -448,7 +441,7 @@ function input(d){
   S.nt[i]^=1<<d;
   render();return}
  if(S.v[i]&&!S.err[i])return;
- if(d===S.P.sol[i]){placeOk(i,d);render();checkWin();if(!S.over&&S.learn){S.learnMoves++;maybeLearningTip()}}
+ if(d===S.P.sol[i]){placeOk(i,d);render();$("#learnHint").hidden=true;checkWin()}
  else{S.v[i]=d;S.nt[i]=0;S.err[i]=1;S.mist++;render();if(S.mist>=3)lose()}
 }
 let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1700)}
@@ -502,9 +495,12 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)setPause(tr
 addEventListener("pagehide",()=>setPause(true));
 $("#learnBtn").onclick=()=>{
  if(!S||S.paused||S.over||S.learn)return;
- S.learn=true;S.t=0;$("#learnHint").hidden=true;render();
- toast("Learning mode on · this run will not count towards records");
- maybeLearningTip(true);
+ modal('<h2>Start Learning Mode?</h2><p>Learning Mode cannot be switched off during this game. The timer will stay at 00:00, and this run will not count towards your personal best, leaderboard, daily result or theme-clear progress.</p><div class="row"><button class="btn" id="learnCancel">Cancel</button><button class="btn pri" id="learnStart">Start Learning</button></div>');
+ $("#learnCancel").onclick=closeModal;
+ $("#learnStart").onclick=()=>{
+  closeModal();S.learn=true;S.t=0;$("#learnHint").hidden=true;render();
+  toast("Learning mode on · select a cell to see a relevant clue");
+ };
 };
 $("#pause").onclick=()=>setPause(!S.paused);
 $("#resume").onclick=()=>setPause(false);
