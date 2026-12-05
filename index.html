@@ -247,23 +247,44 @@ const PUZ_VER=4;
 let DB={users:[],cur:"",ver:PUZ_VER};
 let accessToken=localStorage.getItem("sudokuAccessToken")||"",playerToken=localStorage.getItem("sudokuPlayerToken")||"";
 const api=async(body,token=playerToken||accessToken)=>{
- const r=await fetch(API,{method:body?"POST":"GET",headers:{...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{cache:"no-store"})});
- const j=await r.json();if(!r.ok)throw new Error(j.error||"Request failed");return j;
+ const r=await fetch(API,{method:body?"POST":"GET",keepalive:!!body,headers:{...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{cache:"no-store"})});
+ let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok){const e=new Error(j.error||"Request failed");e.status=r.status;throw e}return j;
 };
 const save=()=>{};
 const me=()=>DB.users.find(u=>u.name===DB.cur);
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+/* ---------- upload queue: each finished puzzle is stored on this device first and re-sent until the server confirms it ---------- */
+let PENDING=[];try{PENDING=JSON.parse(localStorage.getItem("sudokuPending")||"[]")||[]}catch(e){}
+const savePending=()=>{try{localStorage.setItem("sudokuPending",JSON.stringify(PENDING))}catch(e){}};
+const sameName=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
+const pkey=sel=>typeof sel==="number"?"n"+sel:"d"+sel;
+function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur});savePending()}
+function overlayPending(){const u=me();if(!u)return;for(const p of PENDING)if(p.k[0]==="n"&&sameName(p.name,u.name)){const n=p.k.slice(1);if(u.best[n]===undefined||p.t<u.best[n])u.best[n]=p.t}}
+function cacheProfile(){const u=me();if(u)try{localStorage.setItem("sudokuProfile",JSON.stringify({name:u.name,best:u.best}))}catch(e){}}
+let flushing=null;
+function flushPending(){
+ if(flushing)return flushing;
+ flushing=(async()=>{const res={sent:0,auth:false,fail:false};
+  for(const p of PENDING.filter(x=>DB.cur&&sameName(x.name,DB.cur))){
+   try{await api({action:"submit",time:p.t,...(p.k[0]==="n"?{n:+p.k.slice(1)}:{daily:p.k.slice(1)})});PENDING=PENDING.filter(x=>x!==p);savePending();res.sent++}
+   catch(e){if(e.status===400){PENDING=PENDING.filter(x=>x!==p);savePending()}else if(e.status===401||e.status===403){res.auth=true;break}else{res.fail=true;break}}
+  }
+  flushing=null;return res})();
+ return flushing;
+}
 async function refreshPlayer(){
  const d=await api();
- if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;}
- else {DB.users=[];DB.cur="";}
+ if(d.renew){playerToken=d.renew;localStorage.setItem("sudokuPlayerToken",playerToken)}
+ if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;overlayPending();cacheProfile();flushPending().then(r=>{if(r.sent)loadRecs()})}
+ else {DB.users=[];DB.cur=""}
  return d;
 }
 function modal(h){$("#modal").innerHTML=h;$("#mask").classList.add("on")}
 function closeModal(){$("#mask").classList.remove("on")}
 function nameModal(force){
  modal('<h2>Player account</h2><p>Register a new player or log in with your existing name and 4-digit PIN. Your times are saved online.</p><input id="nm" maxlength="16" autocomplete="username" placeholder="Player name" aria-label="Player name"><input id="pin" maxlength="4" inputmode="numeric" autocomplete="current-password" placeholder="4-digit player PIN" aria-label="4-digit player PIN"><div class="row"><button class="btn pri" id="login">Log in</button><button class="btn" id="register">Register</button></div>'+(force?'':'<button class="btn" id="nc">Cancel</button>')+'<p id="authmsg" aria-live="polite"></p>');
- const run=async action=>{const msg=$("#authmsg");msg.textContent="Connecting…";try{const d=await api({action,name:$("#nm").value,pin:$("#pin").value},accessToken);playerToken=d.token;localStorage.setItem("sudokuPlayerToken",playerToken);DB.users=[{name:d.player.name,best:d.player.best||{},unlocked:[]}];DB.cur=d.player.name;closeModal();renderHome();}catch(e){msg.textContent=e.message}};
+ const run=async action=>{const msg=$("#authmsg");msg.textContent="Connecting…";try{const d=await api({action,name:$("#nm").value,pin:$("#pin").value},accessToken);playerToken=d.token;localStorage.setItem("sudokuPlayerToken",playerToken);DB.users=[{name:d.player.name,best:d.player.best||{},unlocked:[]}];DB.cur=d.player.name;overlayPending();cacheProfile();closeModal();renderHome();flushPending().then(r=>{if(r.sent)loadRecs()})}catch(e){msg.textContent=e.message}};
  $("#login").onclick=()=>run("login");$("#register").onclick=()=>run("register");
  $("#pin").oninput=e=>e.target.value=e.target.value.replace(/\D/g,"").slice(0,4);
  $("#pin").onkeydown=e=>{if(e.key==="Enter")$("#login").click()};if($("#nc"))$("#nc").onclick=closeModal;
@@ -320,9 +341,9 @@ async function buildScores(){
  T.textContent="Loading…";
  try{
   const d=await api();if(my!==tok)return;RECS=d.records||{};
-  if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name}
+  if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;overlayPending();cacheProfile()}
   if(tab==="M"){
-   const B=d.me?d.me.best||{}:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
+   const B=me()?me().best:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
    T.textContent=ks.length?DB.cur+": solved "+ks.length+" of 105. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
    ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]),k-1)));return;
   }
@@ -337,14 +358,29 @@ function dailyInfo(){const key=sgDay(),num=+key.replace(/-/g,"");return{key,num,
 const dayLabel=k=>new Date(k+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
 function drow(rec,di){const r=document.createElement("button");r.onclick=()=>newDaily("scores");r.className="srow"+(rec&&rec.name===DB.cur?" you":"");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="Daily";m.className="nm";m.textContent=rec?rec.name:"No time yet · Tier "+di.tier;t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
 async function submitRecord(sel,t){
- try{const key=typeof sel==="number"?String(sel):"d"+String(sel).replace(/-/g,"");const previous=typeof sel==="number"?RECS[key]:null;const body={action:"submit",time:t,...(typeof sel==="number"?{n:sel}:{daily:sel})};const d=await api(body);await loadRecs();return{won:!previous||t<previous.time,rec:{name:DB.cur,time:d.best}}}catch(e){return{err:1}}
+ const key=typeof sel==="number"?String(sel):"d"+String(sel).replace(/-/g,""),k=pkey(sel);
+ const previous=RECS[key]?{...RECS[key]}:null;
+ queueScore(sel,t);
+ const r=await flushPending();
+ if(r.auth)return{err:1,auth:1};
+ if(r.fail||PENDING.some(p=>p.k===k&&sameName(p.name,DB.cur)))return{err:1};
+ await loadRecs();
+ const rec=RECS[key]||null;
+ return{saved:1,rec,won:!!(rec&&sameName(rec.name,DB.cur)&&rec.time===t&&(!previous||t<previous.time))};
 }
+function uploadMsg(r,daily,n){
+ if(!r)return"";
+ if(r.saved){if(!r.rec)return"Saved to the cloud.";const w=daily?"New best for today!":"New record for #"+n+"!";return r.won?w:(daily?"Today’s best: ":"Record for #"+n+": ")+fmt(r.rec.time)+" by "+r.rec.name+"."}
+ return r.auth?"Saved on this device. Log in again to upload it.":"Saved on this device. It will upload automatically when you are back online."
+}
+function showUpload(r,daily,n){const el=$("#wr");if(!el)return;el.textContent=uploadMsg(r,daily,n);
+ if(r&&r.auth){const b=document.createElement("button");b.className="btn";b.textContent="Log in";b.onclick=()=>{closeModal();nameModal(true)};el.appendChild(document.createElement("br"));el.appendChild(b)}}
 /* ---------- game ---------- */
 const PUZ=[];let S=null,from="pick";const cells=[],board=$("#board"),padEl=$("#pad");
 for(let i=0;i<81;i++){const b=document.createElement("button");b.className="c";b.setAttribute("aria-label","Row "+(Math.floor(i/9)+1)+" column "+(i%9+1));b.onclick=()=>{if(S&&!S.paused){S.sel=i;render();if(S.learn)showLearningTip(i)}};board.appendChild(b);cells.push(b)}
 for(let d=1;d<10;d++){const b=document.createElement("button");b.innerHTML=d+"<small></small>";b.onclick=()=>input(d);padEl.appendChild(b)}
 let RECS={};
-function loadRecs(){return api().then(d=>{RECS=d.records||{};paceUI()}).catch(()=>{})}
+function loadRecs(){return api().then(d=>{RECS={...(d.records||{})};for(const[day,v]of Object.entries(d.daily||{}))RECS["d"+day.replace(/-/g,"")]=v;paceUI()}).catch(()=>{})}
 function paceUI(){
  const el=$("#rec");if(!el)return;if(S&&S.learn){el.textContent="Learning mode";el.className="rec";return}const r=S&&RECS[S.rkey];
  if(!r||typeof r.time!=="number"){el.textContent="";el.className="rec";return}
@@ -504,7 +540,7 @@ function lose(){
 function nextIdx(i){const n=i+1;return n<100||(n<105&&bonusUnlocked())?n:0}
 function winDaily(u){
  modal('<h2>Daily solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>Mistakes: '+S.mist+'.</p><p id="wr"></p><div class="row"><button class="btn pri" id="m1">Daily scores</button><button class="btn" id="m2">Menu</button></div>');
- submitRecord(S.P.daily,S.t).then(r=>{const el=$("#wr");if(!el||!r)return;el.textContent=r.err?"Couldn’t reach the shared leaderboard.":r.won?"New best for today!":"Today’s best: "+fmt(r.rec.time)+" by "+r.rec.name+"."});
+ submitRecord(S.P.daily,S.t).then(r=>showUpload(r,true));
  $("#m1").onclick=()=>{closeModal();tab="R";show("scores")};$("#m2").onclick=()=>{closeModal();show(from)};
 }
 function win(){
@@ -522,13 +558,14 @@ function win(){
   return;
  }
  const u=me();
+ if(!u){modal('<h2>Puzzle solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>Log in to save your time.</p><div class="row"><button class="btn pri" id="m1">Log in</button></div>');$("#m1").onclick=()=>nameModal(true);return}
  if(S.P.daily){winDaily(u);return}
  const n=S.P.n,prev=u.best[n],rec=prev===undefined||S.t<prev,was=bonusUnlocked();
  if(rec){u.best[n]=S.t}
  const fresh=checkUnlocks(u);save();
  const just=!was&&bonusUnlocked();
  modal('<h2>Puzzle solved</h2><div class="bigt">'+fmt(S.t)+'</div><p>'+(rec?(prev===undefined?"First time solving #"+n+".":"New best, down from "+fmt(prev)+"."):"Your best is "+fmt(prev)+".")+' Mistakes: '+S.mist+'.</p>'+(just?'<p><b>Bonus rounds unlocked!</b> Find #101 to #105 at the bottom of the puzzle list.</p>':'')+(fresh.length?'<p><b>Theme unlocked:</b> '+fresh.join(", ")+'</p>':'')+'<p id="wr"></p><div class="row"><button class="btn pri" id="m1">Next puzzle</button><button class="btn" id="m2">Menu</button></div>');
- submitRecord(n,S.t).then(r=>{const el=$("#wr");if(!el||!r)return;el.textContent=r.err?"Couldn’t reach the shared leaderboard.":r.won?"New record for #"+n+"!":"Record for #"+n+": "+fmt(r.rec.time)+" by "+r.rec.name+"."});
+ submitRecord(n,S.t).then(r=>showUpload(r,false,n));
  $("#m1").onclick=()=>newGame(nextIdx(S.idx));$("#m2").onclick=()=>{closeModal();show(from)};
 }
 function setPause(p){
@@ -565,7 +602,12 @@ $("#resetMine").onclick=()=>{const u=me();if(!u)return;
  $("#m1").onclick=async()=>{try{await api({action:"reset"});u.best={};closeModal();buildScores()}catch(e){$("#resetmsg").textContent=e.message}};$("#m2").onclick=closeModal};
 $("#who").onclick=()=>{playerToken="";localStorage.removeItem("sudokuPlayerToken");DB.users=[];DB.cur="";nameModal(false)};
 $("#pickBack").onclick=$("#scBack").onclick=()=>show("home");
-$("#rand").onclick=()=>{let k;do{k=Math.floor(Math.random()*100)}while(S&&k===S.idx);newGame(k,"pick")};
+$("#rand").onclick=()=>{
+ const B=me()?me().best:{};
+ let pool=PUZ.slice(0,100).map((P,i)=>i).filter(i=>B[PUZ[i].n]===undefined);
+ if(!pool.length){toast("You have cleared all 100 puzzles. Here is a replay.");pool=[...Array(100).keys()]}
+ const fresh=pool.filter(i=>!S||i!==S.idx),arr=fresh.length?fresh:pool;
+ newGame(arr[Math.floor(Math.random()*arr.length)],"pick")};
 document.addEventListener("keydown",e=>{
  if(!S||!$("#game").classList.contains("on")||$("#mask").classList.contains("on")||e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key;
@@ -628,7 +670,14 @@ $("#daily").onclick=()=>newDaily("pick");
 let savedBg="white";try{savedBg=localStorage.getItem("expertSudokuBg")||"white"}catch(e){}
 setBg(({default:"white",night:"black"})[savedBg]||savedBg);
 /* ---------- build the fixed library, then open the home screen ---------- */
-function ready(){$("#load").style.display="none";show("home");if(!accessToken)accessModal();else refreshPlayer().then(()=>{if(!me())nameModal(true);renderHome()}).catch(async()=>{playerToken="";localStorage.removeItem("sudokuPlayerToken");try{await api(undefined,accessToken);nameModal(true)}catch(e){accessToken="";localStorage.removeItem("sudokuAccessToken");accessModal()}})}
+function ready(){$("#load").style.display="none";show("home");if(!accessToken)accessModal();else refreshPlayer().then(()=>{if(!me())nameModal(true);renderHome()}).catch(async e=>{
+ if(!e||(e.status!==401&&e.status!==403)){ // no connection or a server hiccup: stay signed in and play from the saved profile
+  try{const c=JSON.parse(localStorage.getItem("sudokuProfile")||"null");if(c&&c.name&&playerToken){DB.users=[{name:c.name,best:c.best||{},unlocked:[]}];DB.cur=c.name;overlayPending()}}catch(x){}
+  if(!me())nameModal(true);renderHome();toast("Offline mode: your times upload when you are back online");return}
+ playerToken="";localStorage.removeItem("sudokuPlayerToken");
+ try{await api(undefined,accessToken);nameModal(true)}catch(e2){if(e2.status===401||e2.status===403){accessToken="";localStorage.removeItem("sudokuAccessToken");accessModal()}else nameModal(true)}})}
+addEventListener("online",()=>{if(DB.cur)flushPending().then(r=>{if(r.sent)loadRecs()})});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&DB.cur)flushPending().then(r=>{if(r.sent)loadRecs()})});
 (function gen(i){
  if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib"+PUZ_VER)||"null");
   if(Array.isArray(c)&&c.length===105){c.forEach(x=>PUZ.push({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
