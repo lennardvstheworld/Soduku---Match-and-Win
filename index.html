@@ -107,6 +107,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .medals{display:flex;gap:16px;justify-content:center}
 .medal{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mut);font-weight:600}
 .medal svg{width:46px;height:54px}
+#upnote[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -129,7 +130,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <section class="scr" id="scores">
 <div class="hd"><button class="btn" id="scBack">‹ Back</button><h2>High scores</h2></div>
 <div class="col"><div class="tabs"><button id="tabR">Records</button><button id="tabM">My times</button></div>
-<p class="sum" id="shint">Tap any puzzle to play it and try to beat the time.</p><div class="col" id="sdaily" style="gap:6px"></div><p class="sub" id="sglob" hidden>Global leaderboard</p><p class="sum" id="ssum"></p><p class="sum" id="slead" style="color:var(--ink);font-weight:600"></p><button class="btn" id="resetMine" hidden>Reset my times</button><div class="col" id="slist" style="gap:6px"></div></div>
+<p class="sum" id="shint">Tap any puzzle to play it and try to beat the time.</p><div class="prog" id="upnote" hidden><span id="uptxt"></span><button class="btn" id="retryUp">Retry upload now</button></div><div class="col" id="sdaily" style="gap:6px"></div><p class="sub" id="sglob" hidden>Global leaderboard</p><p class="sum" id="ssum"></p><p class="sum" id="slead" style="color:var(--ink);font-weight:600"></p><button class="btn" id="resetMine" hidden>Reset my times</button><div class="col" id="slist" style="gap:6px"></div></div>
 </section>
 
 <section class="scr" id="themes">
@@ -247,7 +248,8 @@ const PUZ_VER=4;
 let DB={users:[],cur:"",ver:PUZ_VER};
 let accessToken=localStorage.getItem("sudokuAccessToken")||"",playerToken=localStorage.getItem("sudokuPlayerToken")||"";
 const api=async(body,token=playerToken||accessToken)=>{
- const r=await fetch(API,{method:body?"POST":"GET",keepalive:!!body,headers:{...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{cache:"no-store"})});
+ const ctl=typeof AbortController!=="undefined"?new AbortController():null,tm=ctl?setTimeout(()=>ctl.abort(),20000):0;
+ let r;try{r=await fetch(API,{method:body?"POST":"GET",signal:ctl?ctl.signal:undefined,keepalive:!!body,headers:{...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{cache:"no-store"})})}finally{clearTimeout(tm)}
  let j={};try{j=await r.json()}catch(e){}
  if(!r.ok){const e=new Error(j.error||"Request failed");e.status=r.status;throw e}return j;
 };
@@ -259,7 +261,7 @@ let PENDING=[];try{PENDING=JSON.parse(localStorage.getItem("sudokuPending")||"[]
 const savePending=()=>{try{localStorage.setItem("sudokuPending",JSON.stringify(PENDING))}catch(e){}};
 const sameName=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
 const pkey=sel=>typeof sel==="number"?"n"+sel:"d"+sel;
-function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur});savePending()}
+function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur});savePending();upNote()}
 function overlayPending(){const u=me();if(!u)return;for(const p of PENDING)if(p.k[0]==="n"&&sameName(p.name,u.name)){const n=p.k.slice(1);if(u.best[n]===undefined||p.t<u.best[n])u.best[n]=p.t}}
 function readCache(name){try{const c=JSON.parse(localStorage.getItem("sudokuProfile")||"null");return c&&c.ver===PUZ_VER&&sameName(c.name,name)?(c.best||{}):{}}catch(e){return{}}}
 function cacheProfile(){const u=me();if(!u)return;const best={...readCache(u.name)};for(const[n,t]of Object.entries(u.best))if(best[n]===undefined||t<best[n])best[n]=t;try{localStorage.setItem("sudokuProfile",JSON.stringify({name:u.name,ver:PUZ_VER,best}))}catch(e){}}
@@ -268,16 +270,24 @@ function pushSavedTimes(name,serverBest){ // on login / start-up: send every sav
  return n}
 let reloginShown=false;
 function promptRelogin(){if(reloginShown)return;reloginShown=true;nameModal(true);const m=$("#authmsg");if(m)m.textContent="Your login expired. Log in again so your times can be uploaded."}
-function afterFlush(r){if(!r)return;if(r.sent){loadRecs();toast("Uploaded "+r.sent+" saved time"+(r.sent>1?"s":""))}if(r.auth&&!$("#game").classList.contains("on"))promptRelogin()}
+function afterFlush(r){if(!r)return;if(r.rejected)toast("A time was rejected: "+r.rejected);if(r.sent){loadRecs();toast("Uploaded "+r.sent+" saved time"+(r.sent>1?"s":""))}if(r.auth&&!$("#game").classList.contains("on"))promptRelogin()}
 let flushing=null;
+let lastErr="",retryT=0,retryDelay=15000;
+function whyFailed(e){return e&&e.status?(e.status===401||e.status===403?"your login expired, please log in again":"the server returned an error ("+e.status+(e.message?": "+e.message:"")+")"):"no connection, or the request timed out"}
+function upNote(){const box=$("#upnote");if(!box)return;const n=PENDING.filter(p=>DB.cur&&sameName(p.name,DB.cur)).length;box.hidden=!n;if(n)$("#uptxt").textContent=n+" time"+(n>1?"s":"")+" not uploaded yet. "+(lastErr?"Reason: "+lastErr+".":"Retrying shortly.")}
 function flushPending(){
  if(flushing)return flushing;
- flushing=(async()=>{const res={sent:0,auth:false,fail:false};
+ flushing=(async()=>{const res={sent:0,auth:false,fail:false,rejected:""};
   for(const p of PENDING.filter(x=>DB.cur&&sameName(x.name,DB.cur))){
-   try{await api({action:"submit",time:p.t,...(p.k[0]==="n"?{n:+p.k.slice(1)}:{daily:p.k.slice(1)})});PENDING=PENDING.filter(x=>x!==p);savePending();res.sent++}
-   catch(e){if(e.status===400){PENDING=PENDING.filter(x=>x!==p);savePending()}else if(e.status===401||e.status===403){res.auth=true;break}else{res.fail=true;break}}
+   try{await api({action:"submit",time:p.t,...(p.k[0]==="n"?{n:+p.k.slice(1)}:{daily:p.k.slice(1)})});PENDING=PENDING.filter(x=>x!==p);savePending();res.sent++;lastErr=""}
+   catch(e){lastErr=whyFailed(e);
+    if(e.status===400){PENDING=PENDING.filter(x=>x!==p);savePending();res.rejected=e.message||"rejected"}
+    else if(e.status===401||e.status===403){res.auth=true;break}
+    else{res.fail=true;break}}
   }
-  flushing=null;return res})();
+  flushing=null;clearTimeout(retryT);
+  if(res.fail&&PENDING.some(x=>DB.cur&&sameName(x.name,DB.cur))){retryT=setTimeout(()=>flushPending().then(afterFlush),retryDelay);retryDelay=Math.min(retryDelay*2,120000)}else retryDelay=15000;
+  upNote();return res})();
  return flushing;
 }
 async function refreshPlayer(){
@@ -344,7 +354,7 @@ function rrow(n,rec){const r=document.createElement("button");r.onclick=()=>newG
 let tab="R",tok=0;
 async function buildScores(){
  $("#tabR").classList.toggle("on",tab==="R");$("#tabM").classList.toggle("on",tab==="M");
- const L=$("#slist"),T=$("#ssum");L.innerHTML="";$("#sdaily").innerHTML="";$("#sglob").hidden=tab!=="R";$("#resetMine").hidden=tab!=="M"||!me();$("#slead").textContent="";const my=++tok;
+ const L=$("#slist"),T=$("#ssum");L.innerHTML="";upNote();$("#sdaily").innerHTML="";$("#sglob").hidden=tab!=="R";$("#resetMine").hidden=tab!=="M"||!me();$("#slead").textContent="";const my=++tok;
  T.textContent="Loading…";
  try{
   if(DB.cur&&(flushing||PENDING.some(p=>sameName(p.name,DB.cur))))afterFlush(await flushPending());
@@ -610,6 +620,7 @@ $("#tabR").onclick=()=>{tab="R";buildScores()};$("#tabM").onclick=()=>{tab="M";b
 $("#resetMine").onclick=()=>{const u=me();if(!u)return;
  modal('<h2>Reset your times?</h2><p>This permanently removes all your puzzle and daily times from the shared leaderboard. Other players’ records remain.</p><div class="row"><button class="btn pri" id="m1">Reset my times</button><button class="btn" id="m2">Cancel</button></div><p id="resetmsg"></p>');
  $("#m1").onclick=async()=>{try{await api({action:"reset"});u.best={};PENDING=PENDING.filter(p=>!sameName(p.name,u.name));savePending();try{localStorage.removeItem("sudokuProfile")}catch(x){}closeModal();buildScores()}catch(e){$("#resetmsg").textContent=e.message}};$("#m2").onclick=closeModal};
+$("#retryUp").onclick=async()=>{reloginShown=false;const r=await flushPending();afterFlush(r);if(r.fail||r.auth)toast("Still not uploaded: "+lastErr);buildScores()};
 $("#who").onclick=()=>{playerToken="";localStorage.removeItem("sudokuPlayerToken");DB.users=[];DB.cur="";nameModal(false)};
 $("#pickBack").onclick=$("#scBack").onclick=()=>show("home");
 $("#rand").onclick=()=>{
