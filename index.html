@@ -261,7 +261,11 @@ const sameName=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
 const pkey=sel=>typeof sel==="number"?"n"+sel:"d"+sel;
 function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur});savePending()}
 function overlayPending(){const u=me();if(!u)return;for(const p of PENDING)if(p.k[0]==="n"&&sameName(p.name,u.name)){const n=p.k.slice(1);if(u.best[n]===undefined||p.t<u.best[n])u.best[n]=p.t}}
-function cacheProfile(){const u=me();if(u)try{localStorage.setItem("sudokuProfile",JSON.stringify({name:u.name,best:u.best}))}catch(e){}}
+function readCache(name){try{const c=JSON.parse(localStorage.getItem("sudokuProfile")||"null");return c&&c.ver===PUZ_VER&&sameName(c.name,name)?(c.best||{}):{}}catch(e){return{}}}
+function cacheProfile(){const u=me();if(!u)return;const best={...readCache(u.name)};for(const[n,t]of Object.entries(u.best))if(best[n]===undefined||t<best[n])best[n]=t;try{localStorage.setItem("sudokuProfile",JSON.stringify({name:u.name,ver:PUZ_VER,best}))}catch(e){}}
+function pushSavedTimes(name,serverBest){ // on login / start-up: send every saved time the leaderboard is missing or holds slower
+ let n=0;for(const[k,t]of Object.entries(readCache(name)))if(/^\d+$/.test(k)&&Number.isInteger(t)&&(serverBest[k]===undefined||t<serverBest[k])){queueScore(+k,t);n++}
+ return n}
 let reloginShown=false;
 function promptRelogin(){if(reloginShown)return;reloginShown=true;nameModal(true);const m=$("#authmsg");if(m)m.textContent="Your login expired. Log in again so your times can be uploaded."}
 function afterFlush(r){if(!r)return;if(r.sent){loadRecs();toast("Uploaded "+r.sent+" saved time"+(r.sent>1?"s":""))}if(r.auth&&!$("#game").classList.contains("on"))promptRelogin()}
@@ -279,7 +283,7 @@ function flushPending(){
 async function refreshPlayer(){
  const d=await api();
  if(d.renew){playerToken=d.renew;localStorage.setItem("sudokuPlayerToken",playerToken)}
- if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;overlayPending();cacheProfile();flushPending().then(afterFlush)}
+ if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;pushSavedTimes(d.me.name,d.me.best||{});overlayPending();cacheProfile();flushPending().then(afterFlush)}
  else {DB.users=[];DB.cur=""}
  return d;
 }
@@ -287,7 +291,7 @@ function modal(h){$("#modal").innerHTML=h;$("#mask").classList.add("on")}
 function closeModal(){$("#mask").classList.remove("on")}
 function nameModal(force){
  modal('<h2>Player account</h2><p>Register a new player or log in with your existing name and 4-digit PIN. Your times are saved online.</p><input id="nm" maxlength="16" autocomplete="username" placeholder="Player name" aria-label="Player name"><input id="pin" maxlength="4" inputmode="numeric" autocomplete="current-password" placeholder="4-digit player PIN" aria-label="4-digit player PIN"><div class="row"><button class="btn pri" id="login">Log in</button><button class="btn" id="register">Register</button></div>'+(force?'':'<button class="btn" id="nc">Cancel</button>')+'<p id="authmsg" aria-live="polite"></p>');
- const run=async action=>{const msg=$("#authmsg");msg.textContent="Connecting…";try{const d=await api({action,name:$("#nm").value,pin:$("#pin").value},accessToken);playerToken=d.token;localStorage.setItem("sudokuPlayerToken",playerToken);DB.users=[{name:d.player.name,best:d.player.best||{},unlocked:[]}];DB.cur=d.player.name;reloginShown=false;overlayPending();cacheProfile();closeModal();renderHome();flushPending().then(afterFlush)}catch(e){msg.textContent=e.message}};
+ const run=async action=>{const msg=$("#authmsg");msg.textContent="Connecting…";try{const d=await api({action,name:$("#nm").value,pin:$("#pin").value},accessToken);playerToken=d.token;localStorage.setItem("sudokuPlayerToken",playerToken);DB.users=[{name:d.player.name,best:d.player.best||{},unlocked:[]}];DB.cur=d.player.name;reloginShown=false;pushSavedTimes(d.player.name,d.player.best||{});overlayPending();cacheProfile();closeModal();renderHome();flushPending().then(afterFlush)}catch(e){msg.textContent=e.message}};
  $("#login").onclick=()=>run("login");$("#register").onclick=()=>run("register");
  $("#pin").oninput=e=>e.target.value=e.target.value.replace(/\D/g,"").slice(0,4);
  $("#pin").onkeydown=e=>{if(e.key==="Enter")$("#login").click()};if($("#nc"))$("#nc").onclick=closeModal;
@@ -605,7 +609,7 @@ $("#goScores").onclick=()=>{if(!needUser()){tab="R";show("scores")}};
 $("#tabR").onclick=()=>{tab="R";buildScores()};$("#tabM").onclick=()=>{tab="M";buildScores()};
 $("#resetMine").onclick=()=>{const u=me();if(!u)return;
  modal('<h2>Reset your times?</h2><p>This permanently removes all your puzzle and daily times from the shared leaderboard. Other players’ records remain.</p><div class="row"><button class="btn pri" id="m1">Reset my times</button><button class="btn" id="m2">Cancel</button></div><p id="resetmsg"></p>');
- $("#m1").onclick=async()=>{try{await api({action:"reset"});u.best={};closeModal();buildScores()}catch(e){$("#resetmsg").textContent=e.message}};$("#m2").onclick=closeModal};
+ $("#m1").onclick=async()=>{try{await api({action:"reset"});u.best={};PENDING=PENDING.filter(p=>!sameName(p.name,u.name));savePending();try{localStorage.removeItem("sudokuProfile")}catch(x){}closeModal();buildScores()}catch(e){$("#resetmsg").textContent=e.message}};$("#m2").onclick=closeModal};
 $("#who").onclick=()=>{playerToken="";localStorage.removeItem("sudokuPlayerToken");DB.users=[];DB.cur="";nameModal(false)};
 $("#pickBack").onclick=$("#scBack").onclick=()=>show("home");
 $("#rand").onclick=()=>{
@@ -678,7 +682,7 @@ setBg(({default:"white",night:"black"})[savedBg]||savedBg);
 /* ---------- build the fixed library, then open the home screen ---------- */
 function ready(){$("#load").style.display="none";show("home");if(!accessToken)accessModal();else refreshPlayer().then(()=>{if(!me())nameModal(true);renderHome()}).catch(async e=>{
  if(!e||(e.status!==401&&e.status!==403)){ // no connection or a server hiccup: stay signed in and play from the saved profile
-  try{const c=JSON.parse(localStorage.getItem("sudokuProfile")||"null");if(c&&c.name&&playerToken){DB.users=[{name:c.name,best:c.best||{},unlocked:[]}];DB.cur=c.name;overlayPending()}}catch(x){}
+  try{const c=JSON.parse(localStorage.getItem("sudokuProfile")||"null");if(c&&c.name&&c.ver===PUZ_VER&&playerToken){DB.users=[{name:c.name,best:c.best||{},unlocked:[]}];DB.cur=c.name;overlayPending()}}catch(x){}
   if(!me())nameModal(true);renderHome();toast("Offline mode: your times upload when you are back online");return}
  playerToken="";localStorage.removeItem("sudokuPlayerToken");
  try{await api(undefined,accessToken);nameModal(true)}catch(e2){if(e2.status===401||e2.status===403){accessToken="";localStorage.removeItem("sudokuAccessToken");accessModal()}else nameModal(true)}})}
