@@ -1,5 +1,5 @@
 const { randomBytes, scryptSync, timingSafeEqual, createHmac } = require('crypto');
-const { put, get } = require('@vercel/blob');
+const { put, get, head } = require('@vercel/blob');
 
 const STORE = 'sudoku/game-data-v4.json';
 const PUZZLE_VERSION = 4;
@@ -27,14 +27,24 @@ function pinHash(pin, salt) { return scryptSync(pin, salt, 32).toString('hex'); 
 function sameHash(a, b) {
   try { const x = Buffer.from(a, 'hex'), y = Buffer.from(b, 'hex'); return x.length === y.length && timingSafeEqual(x, y); } catch { return false; }
 }
+// ETags: read the current one from head() (the same source put() checks against) and strip any weak "W/" prefix,
+// because the ETag that get() reports can differ in format and then every conditional write is refused.
+const norm = e => String(e || '').replace(/^W\//, '');
+async function currentEtag() {
+  try { const h = await head(STORE, { token: BLOB_TOKEN }); return norm(h && h.etag); } catch { return ''; }
+}
 async function readStore() {
+  const before = await currentEtag();
   const result = await get(STORE, { access: 'private', token: BLOB_TOKEN, useCache: false });
   if (!result || result.statusCode !== 200) return { version: PUZZLE_VERSION, players: [] };
   let data;
   try { data = JSON.parse(await new Response(result.stream).text()) || {}; }
   catch { data = { version: PUZZLE_VERSION, players: [] }; }
   if (!Array.isArray(data.players)) data.players = [];
-  Object.defineProperty(data, '_etag', { value: result.blob.etag, writable: true, enumerable: false });
+  const after = await currentEtag();
+  if (before && after && before !== after) throw Object.assign(new Error('Records changed while reading'), { name: 'BlobPreconditionFailedError' });
+  const etag = after || before || norm(result.blob && result.blob.etag);
+  Object.defineProperty(data, '_etag', { value: etag || undefined, writable: true, enumerable: false });
   if (data.version !== PUZZLE_VERSION) {
     data.version = PUZZLE_VERSION;
     data.players = (data.players || []).map(p => ({ ...p, best: {}, daily: {} }));
@@ -42,24 +52,31 @@ async function readStore() {
   }
   return data;
 }
-async function writeStore(data) {
+async function writeStore(data, force = false) {
   const options = { access: 'private', token: BLOB_TOKEN, addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', cacheControlMaxAge: 60 };
-  if (data._etag) options.ifMatch = data._etag;
-  else options.allowOverwrite = false; // very first write: never overwrite a file another request just created
+  if (data._etag && !force) options.ifMatch = data._etag;
+  else if (!data._etag) options.allowOverwrite = false; // very first write: never overwrite a file another request just created
   const saved = await put(STORE, JSON.stringify(data), options);
-  Object.defineProperty(data, '_etag', { value: saved.etag, writable: true, enumerable: false });
+  const next = await currentEtag();
+  Object.defineProperty(data, '_etag', { value: next || norm(saved && saved.etag) || undefined, writable: true, enumerable: false });
 }
 async function updateStore(mutator) {
-  let lastError;
+  let lastError, lastEtag = null, same = 0, force = false;
   for (let attempt = 0; attempt < 8; attempt++) {
+    let etag;
     try {
       const data = await readStore();
+      etag = data._etag;
       const result = await mutator(data);
-      await writeStore(data);
+      await writeStore(data, force);
       return result;
     } catch (e) {
       if (e && e.statusCode) throw e;          // deliberate answers (for example "name already registered")
-      lastError = e;                           // conflicts, rate limits and short Blob hiccups: wait a little longer each time, then try again
+      lastError = e;
+      if (e && e.name === 'BlobPreconditionFailedError') {
+        same = etag && etag === lastEtag ? same + 1 : 0; lastEtag = etag;
+        if (same >= 2) force = true;           // the same ETag keeps being refused although nobody else is writing: stop relying on it
+      }
       await new Promise(res => setTimeout(res, 120 * (attempt + 1) + Math.random() * 200));
     }
   }
