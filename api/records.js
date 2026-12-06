@@ -50,20 +50,20 @@ async function writeStore(data) {
   Object.defineProperty(data, '_etag', { value: saved.etag, writable: true, enumerable: false });
 }
 async function updateStore(mutator) {
-  let firstWrite = false;
+  let lastError;
   for (let attempt = 0; attempt < 8; attempt++) {
     try {
       const data = await readStore();
-      firstWrite = !data._etag;
       const result = await mutator(data);
       await writeStore(data);
       return result;
     } catch (e) {
-      if (e && (e.name === 'BlobPreconditionFailedError' || (firstWrite && /exist/i.test(String(e.message))))) { await new Promise(res => setTimeout(res, 40 + Math.random() * 160)); continue; }
-      throw e;
+      if (e && e.statusCode) throw e;          // deliberate answers (for example "name already registered")
+      lastError = e;                           // conflicts, rate limits and short Blob hiccups: wait a little longer each time, then try again
+      await new Promise(res => setTimeout(res, 120 * (attempt + 1) + Math.random() * 200));
     }
   }
-  throw new Error('The shared records are busy. Please try again.');
+  throw lastError || new Error('The shared records are busy. Please try again.');
 }
 function leaderboard(data) {
   const out = {};
@@ -87,7 +87,9 @@ module.exports = async (req, res) => {
   const session = verify(token);
   try {
     if (req.method === 'POST') {
-      const b = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+      let b;
+      try { b = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {}); }
+      catch { return send(res, 400, { error: 'Bad request.' }); }
       if (b.action === 'unlock') {
         if (String(b.pin || '') !== ACCESS_PIN) return send(res, 401, { error: 'Incorrect game access PIN.' });
         return send(res, 200, { token: sign({ role: 'access', exp: Date.now() + 3650 * 86400000 }) });
@@ -120,6 +122,34 @@ module.exports = async (req, res) => {
         if (!ok) return send(res, 401, { error: 'Player account not found. Please log in again.' });
         return send(res, 200, { ok: true, best: {} });
       }
+      if (b.action === 'submitMany') { // several times in ONE save: fewer writes, fewer clashes
+        const items = Array.isArray(b.items) ? b.items.slice(0, 150) : [];
+        const parsed = [];
+        for (const it of items) {
+          const time = Number(it && it.time);
+          if (!Number.isInteger(time) || time < 1 || time > 86400) continue;
+          if (it.daily) {
+            const day = String(it.daily);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Math.abs(Date.parse(day + 'T00:00:00Z') - Date.parse(todaySG() + 'T00:00:00Z')) > 86400000) continue;
+            parsed.push({ day, time });
+          } else {
+            const n = Number(it && it.n);
+            if (!Number.isInteger(n) || n < 1 || n > 105) continue;
+            parsed.push({ n, time });
+          }
+        }
+        const saved = await updateStore(async data => {
+          const p = data.players.find(x => x.id === session.id); if (!p) return null;
+          p.best = p.best || {}; p.daily = p.daily || {}; let c = 0;
+          for (const it of parsed) {
+            if (it.day) { if (p.daily[it.day] === undefined || it.time < p.daily[it.day]) { p.daily[it.day] = it.time; c++; } }
+            else { const k = String(it.n); if (p.best[k] === undefined || it.time < p.best[k]) { p.best[k] = it.time; c++; } }
+          }
+          return c;
+        });
+        if (saved === null) return send(res, 401, { error: 'Player account not found. Please log in again.' });
+        return send(res, 200, { ok: true, saved, received: items.length });
+      }
       if (b.action === 'submit') {
         const time = Number(b.time);
         if (!Number.isInteger(time) || time < 1 || time > 86400) return send(res, 400, { error: 'Invalid time.' });
@@ -148,6 +178,6 @@ module.exports = async (req, res) => {
     res.setHeader('Allow', 'GET, POST'); return send(res, 405, { error: 'Method not allowed.' });
   } catch (e) {
     console.error('Sudoku API error:', e);
-    return send(res, 500, { error: 'Could not access shared game data. Check Vercel Blob configuration.' });
+    return send(res, 500, { error: 'Could not access shared game data (' + String((e && e.name) || 'Error') + ': ' + String((e && e.message) || '').slice(0, 140) + '). Check Vercel Blob configuration.' });
   }
 };
