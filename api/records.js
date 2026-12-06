@@ -33,6 +33,7 @@ async function readStore() {
   let data;
   try { data = JSON.parse(await new Response(result.stream).text()) || {}; }
   catch { data = { version: PUZZLE_VERSION, players: [] }; }
+  if (!Array.isArray(data.players)) data.players = [];
   Object.defineProperty(data, '_etag', { value: result.blob.etag, writable: true, enumerable: false });
   if (data.version !== PUZZLE_VERSION) {
     data.version = PUZZLE_VERSION;
@@ -44,15 +45,23 @@ async function readStore() {
 async function writeStore(data) {
   const options = { access: 'private', token: BLOB_TOKEN, addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', cacheControlMaxAge: 60 };
   if (data._etag) options.ifMatch = data._etag;
+  else options.allowOverwrite = false; // very first write: never overwrite a file another request just created
   const saved = await put(STORE, JSON.stringify(data), options);
   Object.defineProperty(data, '_etag', { value: saved.etag, writable: true, enumerable: false });
 }
 async function updateStore(mutator) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const data = await readStore();
-    const result = await mutator(data);
-    try { await writeStore(data); return result; }
-    catch (e) { if (e && e.name === 'BlobPreconditionFailedError') continue; throw e; }
+  let firstWrite = false;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      const data = await readStore();
+      firstWrite = !data._etag;
+      const result = await mutator(data);
+      await writeStore(data);
+      return result;
+    } catch (e) {
+      if (e && (e.name === 'BlobPreconditionFailedError' || (firstWrite && /exist/i.test(String(e.message))))) { await new Promise(res => setTimeout(res, 40 + Math.random() * 160)); continue; }
+      throw e;
+    }
   }
   throw new Error('The shared records are busy. Please try again.');
 }
@@ -133,7 +142,8 @@ module.exports = async (req, res) => {
       if (!session || !['access', 'player'].includes(session.role)) return send(res, 401, { error: 'Please unlock the game first.' });
       const data = await readStore(), scores = leaderboard(data);
       const player = session.role === 'player' ? data.players.find(p => p.id === session.id) : null;
-      return send(res, 200, { ...scores, me: player ? { name: player.name, best: player.best || {} } : null });
+      const renew = player && session.exp - Date.now() < 25 * 86400000 ? sign({ role: 'player', id: player.id, exp: Date.now() + 30 * 86400000 }) : undefined;
+      return send(res, 200, { ...scores, me: player ? { name: player.name, best: player.best || {} } : null, ...(renew ? { renew } : {}) });
     }
     res.setHeader('Allow', 'GET, POST'); return send(res, 405, { error: 'Method not allowed.' });
   } catch (e) {
