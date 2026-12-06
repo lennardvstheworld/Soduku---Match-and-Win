@@ -262,6 +262,9 @@ const pkey=sel=>typeof sel==="number"?"n"+sel:"d"+sel;
 function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur});savePending()}
 function overlayPending(){const u=me();if(!u)return;for(const p of PENDING)if(p.k[0]==="n"&&sameName(p.name,u.name)){const n=p.k.slice(1);if(u.best[n]===undefined||p.t<u.best[n])u.best[n]=p.t}}
 function cacheProfile(){const u=me();if(u)try{localStorage.setItem("sudokuProfile",JSON.stringify({name:u.name,best:u.best}))}catch(e){}}
+let reloginShown=false;
+function promptRelogin(){if(reloginShown)return;reloginShown=true;nameModal(true);const m=$("#authmsg");if(m)m.textContent="Your login expired. Log in again so your times can be uploaded."}
+function afterFlush(r){if(!r)return;if(r.sent){loadRecs();toast("Uploaded "+r.sent+" saved time"+(r.sent>1?"s":""))}if(r.auth&&!$("#game").classList.contains("on"))promptRelogin()}
 let flushing=null;
 function flushPending(){
  if(flushing)return flushing;
@@ -276,7 +279,7 @@ function flushPending(){
 async function refreshPlayer(){
  const d=await api();
  if(d.renew){playerToken=d.renew;localStorage.setItem("sudokuPlayerToken",playerToken)}
- if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;overlayPending();cacheProfile();flushPending().then(r=>{if(r.sent)loadRecs()})}
+ if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;overlayPending();cacheProfile();flushPending().then(afterFlush)}
  else {DB.users=[];DB.cur=""}
  return d;
 }
@@ -284,7 +287,7 @@ function modal(h){$("#modal").innerHTML=h;$("#mask").classList.add("on")}
 function closeModal(){$("#mask").classList.remove("on")}
 function nameModal(force){
  modal('<h2>Player account</h2><p>Register a new player or log in with your existing name and 4-digit PIN. Your times are saved online.</p><input id="nm" maxlength="16" autocomplete="username" placeholder="Player name" aria-label="Player name"><input id="pin" maxlength="4" inputmode="numeric" autocomplete="current-password" placeholder="4-digit player PIN" aria-label="4-digit player PIN"><div class="row"><button class="btn pri" id="login">Log in</button><button class="btn" id="register">Register</button></div>'+(force?'':'<button class="btn" id="nc">Cancel</button>')+'<p id="authmsg" aria-live="polite"></p>');
- const run=async action=>{const msg=$("#authmsg");msg.textContent="Connecting…";try{const d=await api({action,name:$("#nm").value,pin:$("#pin").value},accessToken);playerToken=d.token;localStorage.setItem("sudokuPlayerToken",playerToken);DB.users=[{name:d.player.name,best:d.player.best||{},unlocked:[]}];DB.cur=d.player.name;overlayPending();cacheProfile();closeModal();renderHome();flushPending().then(r=>{if(r.sent)loadRecs()})}catch(e){msg.textContent=e.message}};
+ const run=async action=>{const msg=$("#authmsg");msg.textContent="Connecting…";try{const d=await api({action,name:$("#nm").value,pin:$("#pin").value},accessToken);playerToken=d.token;localStorage.setItem("sudokuPlayerToken",playerToken);DB.users=[{name:d.player.name,best:d.player.best||{},unlocked:[]}];DB.cur=d.player.name;reloginShown=false;overlayPending();cacheProfile();closeModal();renderHome();flushPending().then(afterFlush)}catch(e){msg.textContent=e.message}};
  $("#login").onclick=()=>run("login");$("#register").onclick=()=>run("register");
  $("#pin").oninput=e=>e.target.value=e.target.value.replace(/\D/g,"").slice(0,4);
  $("#pin").onkeydown=e=>{if(e.key==="Enter")$("#login").click()};if($("#nc"))$("#nc").onclick=closeModal;
@@ -332,22 +335,25 @@ function buildPick(){
   b.onclick=()=>newGame(i,"pick");L.appendChild(b);
  });
 }
-function row(a,b,idx){const r=document.createElement("button");r.className="srow";r.onclick=()=>newGame(idx,"scores");const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x,t);return r}
-function rrow(n,rec){const r=document.createElement("button");r.onclick=()=>newGame(n-1,"scores");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name:"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
+function row(a,b,idx,note){const r=document.createElement("button");r.className="srow";r.onclick=()=>newGame(idx,"scores");const x=document.createElement("span"),t=document.createElement("b");x.textContent=a;t.textContent=b;r.append(x);if(note){const m=document.createElement("span");m.className="nm";m.textContent=note;r.append(m)}r.append(t);return r}
+function rrow(n,rec){const r=document.createElement("button");r.onclick=()=>newGame(n-1,"scores");r.className="srow"+(rec?(rec.name===DB.cur?" you":""):" m");const a=document.createElement("span"),m=document.createElement("span"),t=document.createElement("b");a.textContent="#"+n;m.className="nm";m.textContent=rec?rec.name+(rec.pending?" · not uploaded yet":""):"No record yet";t.textContent=rec?fmt(rec.time):"–";r.append(a,m,t);return r}
 let tab="R",tok=0;
 async function buildScores(){
  $("#tabR").classList.toggle("on",tab==="R");$("#tabM").classList.toggle("on",tab==="M");
  const L=$("#slist"),T=$("#ssum");L.innerHTML="";$("#sdaily").innerHTML="";$("#sglob").hidden=tab!=="R";$("#resetMine").hidden=tab!=="M"||!me();$("#slead").textContent="";const my=++tok;
  T.textContent="Loading…";
  try{
+  if(DB.cur&&(flushing||PENDING.some(p=>sameName(p.name,DB.cur))))afterFlush(await flushPending());
   const d=await api();if(my!==tok)return;RECS=d.records||{};
   if(d.me){DB.users=[{name:d.me.name,best:d.me.best||{},unlocked:[]}];DB.cur=d.me.name;overlayPending();cacheProfile()}
   if(tab==="M"){
    const B=me()?me().best:{},ks=Object.keys(B).map(Number).sort((a,b)=>a-b),f=ks.reduce((a,k)=>B[k]<B[a]?k:a,ks[0]);
    T.textContent=ks.length?DB.cur+": solved "+ks.length+" of 105. Fastest: #"+f+" in "+fmt(B[f])+".":"No puzzles solved yet. Solve one to set your first time.";
-   ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]),k-1)));return;
+   ks.forEach(k=>L.appendChild(row("Puzzle #"+k,fmt(B[k]),k-1,PENDING.some(p=>p.k==="n"+k&&sameName(p.name,DB.cur))?"not uploaded yet":"")));return;
   }
-  const R=RECS,n=Object.keys(R).length;
+  const R={...RECS};
+  for(const p of PENDING)if(p.k[0]==="n"&&sameName(p.name,DB.cur)){const k=+p.k.slice(1),c=R[k];if(!c||p.t<c.time)R[k]={name:DB.cur,time:p.t,pending:true}}
+  const n=Object.keys(R).length;
   {const di=dailyInfo(),dr=(d.daily||{})[di.key],D=$("#sdaily"),hh=document.createElement("p");hh.className="sub";hh.textContent="Today’s daily puzzle · "+dayLabel(di.key);D.append(hh,drow(dr,di));}
   T.textContent=n?"Fastest player and time for each puzzle. "+n+" of 105 have a record.":"No records yet. Be the first.";
   for(let k=1;k<=105;k++)L.appendChild(rrow(k,R[k]));
@@ -676,8 +682,8 @@ function ready(){$("#load").style.display="none";show("home");if(!accessToken)ac
   if(!me())nameModal(true);renderHome();toast("Offline mode: your times upload when you are back online");return}
  playerToken="";localStorage.removeItem("sudokuPlayerToken");
  try{await api(undefined,accessToken);nameModal(true)}catch(e2){if(e2.status===401||e2.status===403){accessToken="";localStorage.removeItem("sudokuAccessToken");accessModal()}else nameModal(true)}})}
-addEventListener("online",()=>{if(DB.cur)flushPending().then(r=>{if(r.sent)loadRecs()})});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&DB.cur)flushPending().then(r=>{if(r.sent)loadRecs()})});
+addEventListener("online",()=>{if(DB.cur)flushPending().then(afterFlush)});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&DB.cur)flushPending().then(afterFlush)});
 (function gen(i){
  if(i===0){try{const c=JSON.parse(localStorage.getItem("expertSudokuLib"+PUZ_VER)||"null");
   if(Array.isArray(c)&&c.length===105){c.forEach(x=>PUZ.push({n:x.n,tier:x.tier,clues:x.clues,tech:x.tech,p:Int8Array.from(x.p),sol:Int8Array.from(x.sol)}));ready();return}}catch(e){}}
