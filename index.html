@@ -278,12 +278,17 @@ function upNote(){const box=$("#upnote");if(!box)return;const n=PENDING.filter(p
 function flushPending(){
  if(flushing)return flushing;
  flushing=(async()=>{const res={sent:0,auth:false,fail:false,rejected:""};
-  for(const p of PENDING.filter(x=>DB.cur&&sameName(x.name,DB.cur))){
-   try{await api({action:"submit",time:p.t,...(p.k[0]==="n"?{n:+p.k.slice(1)}:{daily:p.k.slice(1)})});PENDING=PENDING.filter(x=>x!==p);savePending();res.sent++;lastErr=""}
+  const mine=PENDING.filter(x=>DB.cur&&sameName(x.name,DB.cur));
+  const item=p=>({time:p.t,...(p.k[0]==="n"?{n:+p.k.slice(1)}:{daily:p.k.slice(1)})});
+  const done=p=>{PENDING=PENDING.filter(x=>x!==p);savePending()};
+  if(mine.length){
+   try{await api({action:"submitMany",items:mine.map(item)});mine.forEach(p=>{PENDING=PENDING.filter(x=>x!==p)});savePending();res.sent=mine.length;lastErr=""}
    catch(e){lastErr=whyFailed(e);
-    if(e.status===400){PENDING=PENDING.filter(x=>x!==p);savePending();res.rejected=e.message||"rejected"}
-    else if(e.status===401||e.status===403){res.auth=true;break}
-    else{res.fail=true;break}}
+    if(e.status===401||e.status===403)res.auth=true;
+    else if(e.status===400){ // an older server without batch uploads: send them one at a time
+     for(const p of mine){try{await api({action:"submit",...item(p)});done(p);res.sent++;lastErr=""}
+      catch(e2){lastErr=whyFailed(e2);if(e2.status===400){done(p);res.rejected=e2.message||"rejected"}else if(e2.status===401||e2.status===403){res.auth=true;break}else{res.fail=true;break}}}
+    }else res.fail=true}
   }
   flushing=null;clearTimeout(retryT);
   if(res.fail&&PENDING.some(x=>DB.cur&&sameName(x.name,DB.cur))){retryT=setTimeout(()=>flushPending().then(afterFlush),retryDelay);retryDelay=Math.min(retryDelay*2,120000)}else retryDelay=15000;
