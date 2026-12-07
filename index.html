@@ -317,7 +317,7 @@ function accessModal(){
  const unlock=async()=>{const msg=$("#authmsg");msg.textContent="Checking…";try{const d=await api({action:"unlock",pin:$("#accesspin").value},"");accessToken=d.token;localStorage.setItem("sudokuAccessToken",accessToken);closeModal();if(playerToken){try{await refreshPlayer()}catch(e){playerToken="";localStorage.removeItem("sudokuPlayerToken")}}if(!me())nameModal(true);renderHome()}catch(e){msg.textContent=e.message}};
  $("#unlock").onclick=unlock;$("#accesspin").onkeydown=e=>{if(e.key==="Enter")unlock()};
 }
-const MEDALS=[{tier:1,name:"Bronze",c1:"#efb27a",c2:"#a8672a"},{tier:2,name:"Silver",c1:"#f4f6f8",c2:"#9aa5ae"},{tier:3,name:"Gold",c1:"#ffe680",c2:"#d4a010"}];
+const MEDALS=[{tier:3,name:"Bronze",c1:"#efb27a",c2:"#a8672a"},{tier:2,name:"Silver",c1:"#f4f6f8",c2:"#9aa5ae"},{tier:1,name:"Gold",c1:"#ffe680",c2:"#d4a010"}];
 const tierDone=(B,t)=>{const L=PUZ.filter(P=>P.tier===t);return L.length>0&&L.every(P=>B[P.n]!==undefined)};
 function renderMedals(){
  const box=$("#medals"),u=me();box.innerHTML="";
