@@ -2,7 +2,7 @@ const { randomBytes, scryptSync, timingSafeEqual, createHmac } = require('crypto
 const { put, get, head } = require('@vercel/blob');
 
 const STORE = 'sudoku/game-data-v4.json';
-const PUZZLE_VERSION = 4;
+const PUZZLE_VERSION = 5; // keep equal to PUZ_VER in index.html; raising it wipes every player's times (accounts stay)
 const ACCESS_PIN = process.env.SUDOKU_ACCESS_PIN;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN;
@@ -134,6 +134,7 @@ module.exports = async (req, res) => {
         return send(res, 200, { token: sign({ role: 'player', id: player.id, exp: Date.now() + 30 * 86400000 }), player: { name: player.name, best: player.best || {} } });
       }
       if (session.role !== 'player') return send(res, 403, { error: 'Player login required.' });
+      if ((b.action === 'submit' || b.action === 'submitMany') && Number(b.ver) !== PUZZLE_VERSION) return send(res, 409, { error: 'The puzzles were refreshed. Reload the game to get the new set.' });
       if (b.action === 'reset') {
         const ok = await updateStore(async data => { const p = data.players.find(x => x.id === session.id); if (!p) return false; p.best = {}; p.daily = {}; return true; });
         if (!ok) return send(res, 401, { error: 'Player account not found. Please log in again.' });
