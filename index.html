@@ -217,7 +217,7 @@ function grade(p,lv=3){
  return{ok:false,used};
 }
 function buildHard(n){
- const rng=mulberry(20260+n*7919);let last=null;
+ const rng=mulberry(20260+n*7919+SEED_SALT);let last=null;
  for(let t=0;t<40;t++){
   const{sol,p}=makePuzzle(rng),r=grade(p);
   const rec={n,tier:0,p,sol,clues:p.filter(Boolean).length,tech:r.ok?[...r.used]:[...r.used,"Forcing chains"]};
@@ -231,7 +231,7 @@ function buildHard(n){
 const tierOf=n=>n>100?0:n<=20?3:n<=70?2:1;
 const CFG={3:{L:0,floor:35,min:35,max:36},2:{L:1,floor:31,min:31,max:32},1:{L:2,floor:27,min:27,max:28}};
 function buildEasy(n,tier,seed){
- const rng=mulberry(seed===undefined?777+n*104729:seed),{L,floor}=CFG[tier];let last=null,cnt;
+ const rng=mulberry(seed===undefined?777+n*104729+SEED_SALT:seed),{L,floor}=CFG[tier];let last=null,cnt;
  for(let t=0;t<30;t++){
   const sol=new Int8Array(81);solve(sol,1,rng,true);
   const p=sol.slice();cnt=81;
@@ -244,7 +244,8 @@ function buildEasy(n,tier,seed){
 }
 const build=n=>{const t=tierOf(n);return t===0?buildHard(n):buildEasy(n,t)};
 /* ---------- cloud player accounts ---------- */
-const PUZ_VER=4;
+const PUZ_VER=5; // raise this (and PUZZLE_VERSION in api/records.js) to get a brand-new set of 105 puzzles and reset all times
+const SEED_SALT=(PUZ_VER-4)*7919011;
 let DB={users:[],cur:"",ver:PUZ_VER};
 let accessToken=localStorage.getItem("sudokuAccessToken")||"",playerToken=localStorage.getItem("sudokuPlayerToken")||"";
 const api=async(body,token=playerToken||accessToken)=>{
@@ -258,10 +259,11 @@ const me=()=>DB.users.find(u=>u.name===DB.cur);
 const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 /* ---------- upload queue: each finished puzzle is stored on this device first and re-sent until the server confirms it ---------- */
 let PENDING=[];try{PENDING=JSON.parse(localStorage.getItem("sudokuPending")||"[]")||[]}catch(e){}
+PENDING=PENDING.filter(p=>p&&p.v===PUZ_VER);
 const savePending=()=>{try{localStorage.setItem("sudokuPending",JSON.stringify(PENDING))}catch(e){}};
 const sameName=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
 const pkey=sel=>typeof sel==="number"?"n"+sel:"d"+sel;
-function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur});savePending();upNote()}
+function queueScore(sel,t){const k=pkey(sel),e=PENDING.find(p=>p.k===k&&sameName(p.name,DB.cur));if(e){if(t<e.t)e.t=t}else PENDING.push({k,t,name:DB.cur,v:PUZ_VER});savePending();upNote()}
 function overlayPending(){const u=me();if(!u)return;for(const p of PENDING)if(p.k[0]==="n"&&sameName(p.name,u.name)){const n=p.k.slice(1);if(u.best[n]===undefined||p.t<u.best[n])u.best[n]=p.t}}
 function readCache(name){try{const c=JSON.parse(localStorage.getItem("sudokuProfile")||"null");return c&&c.ver===PUZ_VER&&sameName(c.name,name)?(c.best||{}):{}}catch(e){return{}}}
 function cacheProfile(){const u=me();if(!u)return;const best={...readCache(u.name)};for(const[n,t]of Object.entries(u.best))if(best[n]===undefined||t<best[n])best[n]=t;try{localStorage.setItem("sudokuProfile",JSON.stringify({name:u.name,ver:PUZ_VER,best}))}catch(e){}}
@@ -270,7 +272,8 @@ function pushSavedTimes(name,serverBest){ // on login / start-up: send every sav
  return n}
 let reloginShown=false;
 function promptRelogin(){if(reloginShown)return;reloginShown=true;nameModal(true);const m=$("#authmsg");if(m)m.textContent="Your login expired. Log in again so your times can be uploaded."}
-function afterFlush(r){if(!r)return;if(r.rejected)toast("A time was rejected: "+r.rejected);if(r.sent){loadRecs();toast("Uploaded "+r.sent+" saved time"+(r.sent>1?"s":""))}if(r.auth&&!$("#game").classList.contains("on"))promptRelogin()}
+function staleModal(){modal('<h2>New puzzles</h2><p>The puzzles were refreshed. Reload the game to get the new set.</p><div class="row"><button class="btn pri" id="m1">Reload</button></div>');$("#m1").onclick=()=>location.reload()}
+function afterFlush(r){if(!r)return;if(r.stale){staleModal();return}if(r.rejected)toast("A time was rejected: "+r.rejected);if(r.sent){loadRecs();toast("Uploaded "+r.sent+" saved time"+(r.sent>1?"s":""))}if(r.auth&&!$("#game").classList.contains("on"))promptRelogin()}
 let flushing=null;
 let lastErr="",retryT=0,retryDelay=15000;
 function whyFailed(e){return e&&e.status?(e.status===401||e.status===403?"your login expired, please log in again":"the server returned an error ("+e.status+(e.message?": "+e.message:"")+")"):"no connection, or the request timed out"}
@@ -282,11 +285,12 @@ function flushPending(){
   const item=p=>({time:p.t,...(p.k[0]==="n"?{n:+p.k.slice(1)}:{daily:p.k.slice(1)})});
   const done=p=>{PENDING=PENDING.filter(x=>x!==p);savePending()};
   if(mine.length){
-   try{await api({action:"submitMany",items:mine.map(item)});mine.forEach(p=>{PENDING=PENDING.filter(x=>x!==p)});savePending();res.sent=mine.length;lastErr=""}
+   try{await api({action:"submitMany",ver:PUZ_VER,items:mine.map(item)});mine.forEach(p=>{PENDING=PENDING.filter(x=>x!==p)});savePending();res.sent=mine.length;lastErr=""}
    catch(e){lastErr=whyFailed(e);
     if(e.status===401||e.status===403)res.auth=true;
+    else if(e.status===409){PENDING=PENDING.filter(x=>!mine.includes(x));savePending();res.stale=true}
     else if(e.status===400){ // an older server without batch uploads: send them one at a time
-     for(const p of mine){try{await api({action:"submit",...item(p)});done(p);res.sent++;lastErr=""}
+     for(const p of mine){try{await api({action:"submit",ver:PUZ_VER,...item(p)});done(p);res.sent++;lastErr=""}
       catch(e2){lastErr=whyFailed(e2);if(e2.status===400){done(p);res.rejected=e2.message||"rejected"}else if(e2.status===401||e2.status===403){res.auth=true;break}else{res.fail=true;break}}}
     }else res.fail=true}
   }
