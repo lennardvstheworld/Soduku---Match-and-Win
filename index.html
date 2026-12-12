@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>SUDOKU 100</title>
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bs:min(calc(100vw - 28px),calc(100dvh - 330px),520px)}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bs:min(calc(100vw - 28px),max(calc(100dvh - 330px),320px),520px)}
 :root,:root[data-bg="white"]{--bg:#fff;--panel:#fff;--ink:#111;--mut:#6b6560;--line:#d4cdc7;--acc:#ffb38a;--onacc:#111;--accbg:#ffe3d3;--err:#c2312d;--errbg:#fbdcda;--user:#c2562a;--ok:#1d7a46;--hsel:#ff9b66;--hsame:#ffcfae;--hpeer:#fff0e6}
 :root[data-bg="peach"]{--bg:#ffe9db;--panel:#fff4ec;--ink:#111;--mut:#6b5a50;--line:#e2c4b0;--acc:#ff9b66;--onacc:#111;--accbg:#ffd9c2;--err:#c2312d;--errbg:#fbdcda;--user:#b4481c;--ok:#1d7a46;--hsel:#ff9b66;--hsame:#ffc9a3;--hpeer:#ffe6d6}
 :root[data-bg="black"]{--bg:#0d0d0d;--panel:#171717;--ink:#f5f5f5;--mut:#a39d98;--line:#3d3835;--acc:#ffb38a;--onacc:#111;--accbg:#3a2a20;--err:#ff6b66;--errbg:#4a2224;--user:#ffb38a;--ok:#4cd08b;--hsel:#9c5a32;--hsame:#5c3820;--hpeer:#2a211c}
@@ -39,7 +39,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .srow span:first-child{min-width:46px}.srow .nm{flex:1;padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
 button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:48px;align-items:center}.srow b{margin-left:auto}.srow::after{content:"›";margin-left:10px;color:var(--mut);font-size:20px;line-height:1}.srow.m{opacity:.55}.srow.you{border-color:var(--ok)}
 .sub{font-weight:700;margin:8px 0 0}
-#game{gap:8px;justify-content:flex-start}
+#game{gap:8px;justify-content:flex-start;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-bottom:20px}#game>*{flex-shrink:0}
 .top{width:var(--bs);display:flex;align-items:center;gap:8px}
 .top .btn{min-height:44px;padding:8px 12px}
 .pt{flex:1;min-width:0;line-height:1.2}.pt b{display:block}.pt span{font-size:12px;color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -61,13 +61,13 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .cover{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;border:3px solid var(--ink);border-radius:4px}
 .cover b{font-size:24px}
 #game.paused .cover{display:flex}
-#game.paused .board,#game.paused .tools,#game.paused .pad{visibility:hidden}
+#game.paused .board,#game.paused .tools,#game.paused .pad,#game.paused .learnhint{visibility:hidden}
 .tools{width:var(--bs);display:flex;gap:8px}
 .tools button{flex:1;border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:46px;font-weight:600}
 .tools button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
-.pad{width:var(--bs);display:grid;grid-template-columns:repeat(9,1fr);gap:5px}
-.pad button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:60px;padding:6px 0 3px;font-size:24px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
-.pad button small{font-size:10px;color:var(--mut);font-weight:500}
+.pad{width:var(--bs);display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:58px;padding:6px 0 4px;font-size:27px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.pad button small{font-size:12px;color:var(--mut);font-weight:600;line-height:1.2}
 .pad button:disabled{opacity:.3}
 .mask{position:fixed;inset:0;background:rgba(10,20,25,.6);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
 .mask.on{display:flex}
@@ -102,7 +102,12 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .trow.cur{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.trow.lock{opacity:.55}
 .tierh{grid-column:1/-1;font-weight:700;margin-top:8px}
 .tools button{font-size:14px;padding:0 2px}
-.learnbar{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:auto;z-index:40}.learnbar button{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 15px;border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #00000012}.learnbar button span{font-size:15px;line-height:1}.learnbar button:active{transform:translateY(1px)}.learnhint{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(68px,calc(env(safe-area-inset-bottom) + 56px));width:min(360px,calc(100vw - 24px));max-height:40vh;overflow:auto;padding:12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px;z-index:39;box-shadow:0 4px 18px #00000020}.learnhint p{margin:0 0 10px}.learnhint .btn{width:100%}
+.learnbar{width:var(--bs);display:flex;justify-content:flex-start}.learnbar:has(button[hidden]){display:none}.learnbar button[hidden]{display:none}.learnbar button{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 15px;border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #00000012}.learnbar button span{font-size:15px;line-height:1}.learnbar button:active{transform:translateY(1px)}.learnhint{width:var(--bs);padding:10px 12px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;font-size:14px;line-height:1.45}
+.learnhint[hidden]{display:none}
+.lh-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.lh-title{font-weight:700}
+.lh-toggle{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;min-height:40px;padding:0 14px;font-size:14px;font-weight:600;flex:none}
+.lh-body{margin-top:8px}.learnhint.min{padding:6px 10px}.learnhint.min .lh-body{display:none}
+.learnhint p{margin:0 0 10px}.learnhint .btn{width:100%}
 .c.lp:not(.sel){box-shadow:inset 0 0 0 3px var(--acc)}.c.le{background:var(--errbg)}.c.ln:not(.sel){box-shadow:inset 0 0 0 3px var(--ok)}
 .medals{display:flex;gap:16px;justify-content:center}
 .medal{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mut);font-weight:600}
@@ -143,9 +148,9 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 <div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw"><button id="themeBtn" aria-label="Change background theme"><i></i></button></div><div class="tmw"><span class="rec" id="rec"></span><div class="tm" id="tm">00:00</div></div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
 <div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
+<div class="learnhint" id="learnHint" hidden aria-live="polite"><div class="lh-head"><span class="lh-title" id="lhTitle">Learn hint</span><button class="lh-toggle" id="lhToggle" aria-expanded="true" aria-controls="lhBody">Minimise</button></div><div class="lh-body" id="lhBody"></div></div>
 <div class="pad" id="pad"></div>
 <div class="learnbar"><button id="learnBtn" aria-pressed="false"><span aria-hidden="true">📖</span> Learn</button></div>
-<div class="learnhint" id="learnHint" hidden aria-live="polite"></div>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
@@ -522,9 +527,10 @@ function learnText(s,target,direct){
 }
 function learnCommit(){const t=S.ltip;if(t&&t.step&&t.step.elim){S.lel=S.lel||new Int16Array(81);for(const e of t.step.elim)S.lel[e.c]|=1<<e.d}S.ltip=null}
 /*LEARN-END*/
+function syncHint(){const min=!!(S&&S.hintMin),box=$("#learnHint"),t=$("#lhToggle");box.classList.toggle("min",min);$("#lhTitle").textContent=min?"Hint available":"Learn hint";t.textContent=min?"Show hint":"Minimise";t.setAttribute("aria-expanded",String(!min))}
 function showLearningTip(target){
- const box=$("#learnHint");
- if(!S||!S.learn||target<0||target>80||S.g[target]||(S.v[target]&&!S.err[target])){box.hidden=true;box.textContent="";if(S)S.lhi=null;if(S)render();return}
+ const box=$("#learnHint"),body=$("#lhBody");
+ if(!S||!S.learn||target<0||target>80||S.g[target]||(S.v[target]&&!S.err[target])){box.hidden=true;body.textContent="";if(S)S.lhi=null;if(S)render();return}
  const sig=S.v.join("")+S.err.join("");let t=S.ltip;
  if(!(t&&t.sig===sig&&t.step&&stepInv(t.step,target))){ // new situation: bank the last hint's eliminations, then look again
   learnCommit();
@@ -532,13 +538,13 @@ function showLearningTip(target){
   t=S.ltip={sig,step:all.find(x=>stepInv(x,target))||all[0]||null};
  }
  const s=t.step;
- if(!s){S.lhi=null;box.hidden=false;box.innerHTML="<p><b>No clear technique found</b></p><p>None of the techniques Learn knows (singles, pairs, pointing, claiming, X-Wing) applies right now. Try filling in every pencil mark, then tap a cell again.</p>";render();return}
+ if(!s){S.lhi=null;box.hidden=false;body.innerHTML="<p><b>No clear technique found</b></p><p>None of the techniques Learn knows (singles, pairs, pointing, claiming, X-Wing) applies right now. Try filling in every pencil mark, then tap a cell again.</p>";syncHint();render();return}
  const direct=stepInv(s,target),key=s.place?s.place.c:s.cells[0];
  S.lhi={pat:s.cells.slice(),elim:(s.elim||[]).map(e=>e.c),next:direct?-1:key};
- box.hidden=false;
- box.innerHTML=(direct?"":"<p><b>No direct clue for "+cn(target)+".</b> Try "+cn(key)+" next.</p>")+"<p>"+learnText(s,target,direct)+"</p>"+(direct?"":'<button class="btn" id="learnGo">Show me '+cn(key)+'</button>');
- const go=$("#learnGo");if(go)go.onclick=()=>{S.sel=key;showLearningTip(key)};
- render();
+  box.hidden=false;
+ body.innerHTML=(direct?"":"<p><b>No direct clue for "+cn(target)+".</b> Try "+cn(key)+" next.</p>")+"<p>"+learnText(s,target,direct)+"</p>"+(direct?"":'<button class="btn" id="learnGo">Show me '+cn(key)+'</button>');
+  const go=$("#learnGo");if(go)go.onclick=()=>{S.sel=key;showLearningTip(key)};
+ syncHint();render();
 }
 function input(d){
  if(!S||S.paused||S.over)return;
@@ -604,6 +610,7 @@ function setPause(p){
 setInterval(()=>{if(S&&!S.learn&&!S.paused&&!S.over&&$("#game").classList.contains("on")){S.t++;$("#tm").textContent=fmt(S.t);paceUI()}},1000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)setPause(true)});
 addEventListener("pagehide",()=>setPause(true));
+$("#lhToggle").onclick=()=>{if(!S)return;S.hintMin=!S.hintMin;syncHint()};
 $("#learnBtn").onclick=()=>{
  if(!S||S.paused||S.over||S.learn)return;
  modal('<h2>Start Learning Mode?</h2><p>Learning Mode cannot be switched off during this game. The timer will stay at 00:00, and this run will not count towards your personal best, leaderboard, daily result or theme-clear progress.</p><div class="row"><button class="btn" id="learnCancel">Cancel</button><button class="btn pri" id="learnStart">Start Learning</button></div>');
