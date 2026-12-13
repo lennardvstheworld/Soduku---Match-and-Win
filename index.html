@@ -69,6 +69,11 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .pad button{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:58px;padding:6px 0 4px;font-size:27px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
 .pad button small{font-size:12px;color:var(--mut);font-weight:600;line-height:1.2}
 .pad button:disabled{opacity:.3}
+.nt i.hn{background:var(--acc);color:var(--onacc);border-radius:4px;font-weight:800}
+.pad.onerow{grid-template-columns:repeat(9,1fr);gap:5px}
+.pad.onerow button{min-height:60px;padding:6px 0 3px;font-size:24px;font-weight:700;border-radius:10px}
+.pad.onerow button small{font-size:10px;font-weight:500}
+.sw .padbtn svg{width:24px;height:24px;color:var(--ink)}
 .mask{position:fixed;inset:0;background:rgba(10,20,25,.6);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
 .mask.on{display:flex}
 .modal{background:var(--panel);border-radius:16px;padding:22px;max-width:340px;width:100%;text-align:center;border:1px solid var(--line);max-height:90dvh;overflow-y:auto}
@@ -145,7 +150,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 
 <section class="scr" id="game">
 <div class="top"><button class="btn" id="back">‹ Menu</button><div class="pt"><b id="ptitle">Puzzle</b><span id="pmeta"></span></div><button class="btn pri" id="pause">Pause</button></div>
-<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw"><button id="themeBtn" aria-label="Change background theme"><i></i></button></div><div class="tmw"><span class="rec" id="rec"></span><div class="tm" id="tm">00:00</div></div></div>
+<div class="stat"><div class="hearts" id="hearts" title="Mistakes left"></div><div class="sw"><button id="themeBtn" aria-label="Change background theme"><i></i></button><button id="padBtn" class="padbtn" aria-label="Keypad layout"></button></div><div class="tmw"><span class="rec" id="rec"></span><div class="tm" id="tm">00:00</div></div></div>
 <div class="wrap"><div class="board" id="board"></div><div class="cover"><b>Paused</b><button class="btn pri" id="resume">Resume</button></div></div>
 <div class="tools"><button id="notes">Notes: off</button><button id="erase">Erase</button><button id="eraseAll" aria-label="Erase all pencil marks">Erase all</button></div>
 <div class="learnhint" id="learnHint" hidden aria-live="polite"><div class="lh-head"><span class="lh-title" id="lhTitle">Learn hint</span><button class="lh-toggle" id="lhToggle" aria-expanded="true" aria-controls="lhBody">Minimise</button></div><div class="lh-body" id="lhBody"></div></div>
@@ -453,7 +458,7 @@ function render(){
   if(LH){if(LH.pat.includes(i))cl+=" lp";if(LH.elim.includes(i))cl+=" le";if(LH.next===i)cl+=" ln"}
   el.className=cl;
   if(v)el.textContent=v;
-  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++)h+="<i>"+(S.nt[i]>>d&1?d:"")+"</i>";el.innerHTML=h+"</div>"}
+  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++)h+="<i"+(sv&&d===sv&&(S.nt[i]>>d&1)?' class="hn"':"")+">"+(S.nt[i]>>d&1?d:"")+"</i>";el.innerHTML=h+"</div>"}
   else el.textContent="";
  }
  const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
@@ -610,6 +615,14 @@ function setPause(p){
 setInterval(()=>{if(S&&!S.learn&&!S.paused&&!S.over&&$("#game").classList.contains("on")){S.t++;$("#tm").textContent=fmt(S.t);paceUI()}},1000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)setPause(true)});
 addEventListener("pagehide",()=>setPause(true));
+const GRID_SVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1.2"/><rect x="9.5" y="3" width="5" height="5" rx="1.2"/><rect x="16" y="3" width="5" height="5" rx="1.2"/><rect x="3" y="9.5" width="5" height="5" rx="1.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="16" y="9.5" width="5" height="5" rx="1.2"/><rect x="3" y="16" width="5" height="5" rx="1.2"/><rect x="9.5" y="16" width="5" height="5" rx="1.2"/><rect x="16" y="16" width="5" height="5" rx="1.2"/></svg>';
+const ROW_SVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="1" y="5" width="2.2" height="14" rx=".9"/><rect x="3.9" y="5" width="2.2" height="14" rx=".9"/><rect x="6.8" y="5" width="2.2" height="14" rx=".9"/><rect x="9.7" y="5" width="2.2" height="14" rx=".9"/><rect x="12.6" y="5" width="2.2" height="14" rx=".9"/><rect x="15.5" y="5" width="2.2" height="14" rx=".9"/><rect x="18.4" y="5" width="2.2" height="14" rx=".9"/><rect x="21.3" y="5" width="1.8" height="14" rx=".9"/></svg>';
+
+let padMode="grid";try{padMode=localStorage.getItem("sudokuPadMode")==="row"?"row":"grid"}catch(e){}
+function applyPad(){padEl.classList.toggle("onerow",padMode==="row");const b=$("#padBtn");b.innerHTML=padMode==="row"?ROW_SVG:GRID_SVG;
+ const l=padMode==="row"?"Keypad: 9 numbers in one row. Tap for a 3 by 3 grid":"Keypad: 3 by 3 grid. Tap for 9 numbers in one row";b.setAttribute("aria-label",l);b.title=l}
+$("#padBtn").onclick=()=>{padMode=padMode==="row"?"grid":"row";try{localStorage.setItem("sudokuPadMode",padMode)}catch(e){}applyPad();toast(padMode==="row"?"Keypad: 9 numbers in one row":"Keypad: 3 × 3 grid")};
+applyPad();
 $("#lhToggle").onclick=()=>{if(!S)return;S.hintMin=!S.hintMin;syncHint()};
 $("#learnBtn").onclick=()=>{
  if(!S||S.paused||S.over||S.learn)return;
