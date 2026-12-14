@@ -48,7 +48,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .hearts{display:flex;gap:6px}.hearts i{width:16px;height:16px;border-radius:50%;background:var(--err)}.hearts i.x{background:transparent;border:2px solid var(--line)}
 .wrap{position:relative;width:var(--bs);height:var(--bs)}
 .board{container-type:inline-size;width:100%;height:100%;display:grid;grid-template:repeat(9,1fr)/repeat(9,1fr);border:3px solid var(--ink);background:var(--panel);border-radius:4px}
-.c{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent;padding:0;font-size:5.6cqw;font-weight:500;color:var(--user);display:flex;align-items:center;justify-content:center;border-radius:0;min-width:0}
+.c{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent;padding:0;font-size:8cqw;line-height:1;font-weight:500;color:var(--user);display:flex;align-items:center;justify-content:center;border-radius:0;min-width:0}
 .c:nth-child(9n+3),.c:nth-child(9n+6){border-right:2.5px solid var(--ink)}
 .c:nth-child(9n){border-right:0}
 .c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:2.5px solid var(--ink)}
@@ -69,10 +69,10 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .pad button{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:58px;padding:6px 0 4px;font-size:27px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
 .pad button small{font-size:12px;color:var(--mut);font-weight:600;line-height:1.2}
 .pad button:disabled{opacity:.3}
-.nt i.hn{background:var(--acc);color:var(--onacc);border-radius:4px;font-weight:800}
 .pad.onerow{grid-template-columns:repeat(9,1fr);gap:5px}
-.pad.onerow button{min-height:60px;padding:6px 0 3px;font-size:24px;font-weight:700;border-radius:10px}
-.pad.onerow button small{font-size:10px;font-weight:500}
+.pad.onerow button{min-height:68px;padding:6px 0 4px;font-size:38px;font-weight:600;line-height:1;border-radius:10px}
+.pad.onerow button small{font-size:10px;font-weight:500;line-height:1.3;margin-top:2px}
+@media (max-width:350px){.pad.onerow button{font-size:34px}.pad.onerow button small{font-size:9px}}
 .sw .padbtn svg{width:24px;height:24px;color:var(--ink)}
 .mask{position:fixed;inset:0;background:rgba(10,20,25,.6);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
 .mask.on{display:flex}
@@ -458,7 +458,7 @@ function render(){
   if(LH){if(LH.pat.includes(i))cl+=" lp";if(LH.elim.includes(i))cl+=" le";if(LH.next===i)cl+=" ln"}
   el.className=cl;
   if(v)el.textContent=v;
-  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++)h+="<i"+(sv&&d===sv&&(S.nt[i]>>d&1)?' class="hn"':"")+">"+(S.nt[i]>>d&1?d:"")+"</i>";el.innerHTML=h+"</div>"}
+  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++)h+="<i>"+(S.nt[i]>>d&1?d:"")+"</i>";el.innerHTML=h+"</div>"}
   else el.textContent="";
  }
  const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
