@@ -57,7 +57,7 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .c.p{background:var(--peer)}.c.s2{background:var(--same)}.c.sel{background:var(--sel)}
 .c.e{color:var(--err);background:var(--errbg);font-weight:700}
 .nt{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:100%;height:100%;font-size:3.2cqw;color:var(--mut);font-weight:700;line-height:1}
-.nt i{font-style:normal;display:flex;align-items:center;justify-content:center}.nt i.pm-hit{background:var(--same);color:var(--ink);border-radius:4px}
+.nt i{font-style:normal;display:flex;align-items:center;justify-content:center;border-radius:4px}.nt i.match{background:var(--hsame);color:var(--ink)}
 .cover{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;border:3px solid var(--ink);border-radius:4px}
 .cover b{font-size:24px}
 #game.paused .cover{display:flex}
@@ -448,7 +448,7 @@ function render(){
   if(LH){if(LH.pat.includes(i))cl+=" lp";if(LH.elim.includes(i))cl+=" le";if(LH.next===i)cl+=" ln"}
   el.className=cl;
   if(v)el.textContent=v;
-  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++){const has=!!(S.nt[i]>>d&1);h+="<i"+(has&&sv===d?' class="pm-hit"':"")+">"+(has?d:"")+"</i>"}el.innerHTML=h+"</div>"}
+  else if(S.nt[i]){let h='<div class="nt">';for(let d=1;d<10;d++){const has=S.nt[i]>>d&1,match=sv&&d===sv&&has;h+="<i"+(match?' class="match"':"")+">"+(has?d:"")+"</i>"}el.innerHTML=h+"</div>"}
   else el.textContent="";
  }
  const cnt=new Array(10).fill(0);for(let i=0;i<81;i++)if(S.v[i]&&!S.err[i])cnt[S.v[i]]++;
