@@ -2,7 +2,7 @@ const { randomBytes, scryptSync, timingSafeEqual, createHmac } = require('crypto
 const { put, get, head } = require('@vercel/blob');
 
 const STORE = 'sudoku/game-data-v4.json';
-const PUZZLE_VERSION = 5; // keep equal to PUZ_VER in index.html; raising it wipes every player's times (accounts stay)
+const PUZZLE_VERSION = 6; // keep equal to PUZ_VER in index.html; raising it wipes every player's times (accounts stay)
 const ACCESS_PIN = process.env.SUDOKU_ACCESS_PIN;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN;
