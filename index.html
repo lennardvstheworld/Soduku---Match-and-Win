@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>SUDOKU 100</title>
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bs:min(calc(100vw - 28px),max(calc(100dvh - 330px),320px),520px)}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bs:min(calc(100vw - 28px),520px,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 366px),max(calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 402px),300px))}
 :root,:root[data-bg="white"]{--bg:#fff;--panel:#fff;--ink:#111;--mut:#6b6560;--line:#d4cdc7;--acc:#ffb38a;--onacc:#111;--accbg:#ffe3d3;--err:#c2312d;--errbg:#fbdcda;--user:#c2562a;--ok:#1d7a46;--hsel:#ff9b66;--hsame:#ffcfae;--hpeer:#fff0e6}
 :root[data-bg="peach"]{--bg:#ffe9db;--panel:#fff4ec;--ink:#111;--mut:#6b5a50;--line:#e2c4b0;--acc:#ff9b66;--onacc:#111;--accbg:#ffd9c2;--err:#c2312d;--errbg:#fbdcda;--user:#b4481c;--ok:#1d7a46;--hsel:#ff9b66;--hsame:#ffc9a3;--hpeer:#ffe6d6}
 :root[data-bg="black"]{--bg:#0d0d0d;--panel:#171717;--ink:#f5f5f5;--mut:#a39d98;--line:#3d3835;--acc:#ffb38a;--onacc:#111;--accbg:#3a2a20;--err:#ff6b66;--errbg:#4a2224;--user:#ffb38a;--ok:#4cd08b;--hsel:#9c5a32;--hsame:#5c3820;--hpeer:#2a211c}
@@ -39,7 +39,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .srow span:first-child{min-width:46px}.srow .nm{flex:1;padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
 button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:48px;align-items:center}.srow b{margin-left:auto}.srow::after{content:"›";margin-left:10px;color:var(--mut);font-size:20px;line-height:1}.srow.m{opacity:.55}.srow.you{border-color:var(--ok)}
 .sub{font-weight:700;margin:8px 0 0}
-#game{gap:8px;justify-content:flex-start;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-bottom:20px}#game>*{flex-shrink:0}
+#game{gap:8px;justify-content:flex-start;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-top:8px;padding-bottom:10px}#game>*{flex-shrink:0}#game>.pad{flex:1 1 auto}
 .top{width:var(--bs);display:flex;align-items:center;gap:8px}
 .top .btn{min-height:44px;padding:8px 12px}
 .pt{flex:1;min-width:0;line-height:1.2}.pt b{display:block}.pt span{font-size:12px;color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -65,12 +65,12 @@ button.srow{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 .tools{width:var(--bs);display:flex;gap:8px}
 .tools button{flex:1;border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:46px;font-weight:600}
 .tools button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
-.pad{width:var(--bs);display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.pad button{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:58px;padding:6px 0 4px;font-size:27px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.pad{width:var(--bs);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,minmax(54px,1fr));gap:12px;min-height:186px;max-height:310px}
+.pad button{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:54px;padding:6px 0 4px;font-size:clamp(26px,3.6dvh,32px);font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
 .pad button small{font-size:12px;color:var(--mut);font-weight:600;line-height:1.2}
 .pad button:disabled{opacity:.3}
 .nt i.hn{background:var(--hsame);color:var(--ink);border-radius:6px;font-weight:800}
-.pad.onerow{grid-template-columns:repeat(9,1fr);gap:5px}
+.pad.onerow{grid-template-columns:repeat(9,1fr);grid-template-rows:none;gap:5px;min-height:0;max-height:none}#game>.pad.onerow{flex:0 0 auto}
 .pad.onerow button{min-height:68px;padding:6px 0 4px;font-size:38px;font-weight:600;line-height:1;border-radius:10px}
 .pad.onerow button small{font-size:10px;font-weight:500;line-height:1.3;margin-top:2px}
 @media (max-width:350px){.pad.onerow button{font-size:34px}.pad.onerow button small{font-size:9px}}
