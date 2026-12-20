@@ -2,7 +2,7 @@ const { randomBytes, scryptSync, timingSafeEqual, createHmac } = require('crypto
 const { put, get, head } = require('@vercel/blob');
 
 const STORE = 'sudoku/game-data-v4.json';
-const PUZZLE_VERSION = 6; // keep equal to PUZ_VER in index.html; raising it wipes every player's times (accounts stay)
+const PUZZLE_VERSION = 7; // keep equal to PUZ_VER in index.html; raising it wipes every player's times (accounts stay)
 const ACCESS_PIN = process.env.SUDOKU_ACCESS_PIN;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN;
@@ -152,7 +152,7 @@ module.exports = async (req, res) => {
             parsed.push({ day, time });
           } else {
             const n = Number(it && it.n);
-            if (!Number.isInteger(n) || n < 1 || n > 105) continue;
+            if (!Number.isInteger(n) || n < 1 || n > 305) continue;
             parsed.push({ n, time });
           }
         }
@@ -179,7 +179,7 @@ module.exports = async (req, res) => {
           return send(res, 200, { ok: true, time, best });
         }
         const n = Number(b.n);
-        if (!Number.isInteger(n) || n < 1 || n > 105) return send(res, 400, { error: 'Invalid puzzle number.' });
+        if (!Number.isInteger(n) || n < 1 || n > 305) return send(res, 400, { error: 'Invalid puzzle number.' });
         const best = await updateStore(async data => { const p = data.players.find(x => x.id === session.id); if (!p) return null; p.best = p.best || {}; const key = String(n); if (p.best[key] === undefined || time < p.best[key]) p.best[key] = time; return p.best[key]; });
         if (best === null) return send(res, 401, { error: 'Player account not found. Please log in again.' });
         return send(res, 200, { ok: true, time, best });
